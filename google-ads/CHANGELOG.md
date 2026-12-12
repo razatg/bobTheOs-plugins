@@ -2,6 +2,12 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 5
+
+- Banner images download in Bob. The static-banner analysis downloads each image from the URL Google Ads gives
+  (`tools/static_banners/analyze.py`); `package.yaml` now lists that host, `tpc.googlesyndication.com`, under
+  `network`. Before, Bob blocked those downloads and each image was marked `download_failed`.
+
 ## 4
 
 - Data pulls work again. Outside Bob, its libraries brought in OpenTelemetry 1.46, which garf-executors 1.5.0

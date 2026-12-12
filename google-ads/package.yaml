@@ -1,5 +1,5 @@
 name: google-ads
-version: 4                 # this plugin's release; each release has a CHANGELOG.md entry
+version: 5                 # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.1
 owner: engineering
 use_when: >-
@@ -66,7 +66,7 @@ resource_settings:           # per Google Ads account, on the client's PLUGINS t
     type: number
     min: 0
     default: 14
-network: [googleads.googleapis.com, oauth2.googleapis.com]
+network: [googleads.googleapis.com, oauth2.googleapis.com, tpc.googlesyndication.com]   # the last: banner images
 wiki: write                  # its plans, guides and reviews go in each account's wiki folder
 analysis: analysis           # behind Bob's analysis tools (catalog, prepare, analyze, explore, publish)
 ledger:                      # the type of a post whose turn ran the command
