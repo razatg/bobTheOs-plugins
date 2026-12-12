@@ -2,6 +2,12 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 4
+
+- Data pulls work again. Outside Bob, its libraries brought in OpenTelemetry 1.46, which garf-executors 1.5.0
+  can't use (`cannot import name 'LoggingHandler'`), so every fetch failed. Its lock now holds them to the
+  versions Google Ads ran on inside Bob, and its tests import garf's data-pull code.
+
 ## 3
 
 - `slice-campaigns --current/--baseline` also take a date range (`YYYY-MM-DD..YYYY-MM-DD`), found among the
