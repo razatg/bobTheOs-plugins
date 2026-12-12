@@ -1,0 +1,15 @@
+# Bob's plugin check on every push and pull request: would Bob accept each plugin at this commit?
+name: Bob plugin check
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [google-ads]          # add each plugin's folder here
+    steps:
+      - uses: actions/checkout@v4
+      - uses: razatg/bobTheOs/contract@ver_1.1
+        with:
+          folder: ${{ matrix.folder }}

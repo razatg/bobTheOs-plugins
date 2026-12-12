@@ -1,0 +1,13 @@
+# bobTheOs-plugins
+
+Plugins for Bob (`razatg/bobTheOs`), one folder each. Bob takes a plugin from a link to its folder at one
+commit, for example `https://github.com/razatg/bobTheOs-plugins/tree/google-ads/v2/google-ads`, and the Admin
+approves it before anyone can use it.
+
+| Folder | What it does |
+|---|---|
+| `google-ads/` | Google Ads app-campaign analysis, proposals, and approved changes |
+
+Every plugin follows Bob's plugin contract (`contract/ver_1.1.md` in Bob's repository). The check in
+`.github/workflows/bob.yml` runs Bob's own check on each plugin on every push. Tag releases per plugin:
+`google-ads/v2`.
