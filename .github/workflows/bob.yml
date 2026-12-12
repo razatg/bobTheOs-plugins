@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        folder: [google-ads]          # add each plugin's folder here
+        folder: [google-ads, meta-ads, creative-studio]          # add each plugin's folder here
     steps:
       - uses: actions/checkout@v4
       - uses: razatg/bobTheOs/contract@ver_1.1
