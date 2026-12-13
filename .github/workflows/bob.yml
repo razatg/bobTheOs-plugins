@@ -10,6 +10,6 @@ jobs:
         folder: [google-ads, meta-ads, creative-studio]          # add each plugin's folder here
     steps:
       - uses: actions/checkout@v4
-      - uses: razatg/bobTheOs/contract@ver_1.1
+      - uses: razatg/bobTheOs/contract@ver_1.2
         with:
           folder: ${{ matrix.folder }}

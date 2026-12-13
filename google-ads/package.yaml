@@ -1,6 +1,6 @@
 name: google-ads
-version: 5                 # this plugin's release; each release has a CHANGELOG.md entry
-contract: ver_1.1
+version: 6                 # this plugin's release; each release has a CHANGELOG.md entry
+contract: ver_1.2
 owner: engineering
 use_when: >-
   Google Ads app-campaign performance: period comparisons, delta diagnosis, campaign segments,
@@ -88,6 +88,7 @@ inputs: []
 commands:                    # each: what it runs, what it does, the --options it takes (contract ver_1.1)
   brief:
     run: python run.py brief
+    needs: network
     about: 'Situation evidence for one question: performance, goals, rules and earlier decisions, in bounded form'
     args:
       focus:
@@ -114,6 +115,7 @@ commands:                    # each: what it runs, what it does, the --options i
         about: use stored data only; fetch nothing
   fetch:
     run: python run.py fetch
+    needs: network
     about: Pull one Google Ads query for the account into its data folder
     args:
       query:
@@ -137,6 +139,7 @@ commands:                    # each: what it runs, what it does, the --options i
         about: say what would be pulled, without pulling
   bootstrap:
     run: python run.py bootstrap
+    needs: network
     about: First pull of every query an account needs, for a date range
     args:
       from:
@@ -198,6 +201,7 @@ commands:                    # each: what it runs, what it does, the --options i
         about: last day, YYYY-MM-DD
   analysis:
     run: python run.py analysis
+    needs: network
     about: One step of Bob's analysis tools (catalog, prepare, analyze, materialize, verify, publish, evidence); Bob
       calls it
   metric-values:
@@ -384,6 +388,7 @@ commands:                    # each: what it runs, what it does, the --options i
     about: Make an approved text-asset proposal live; runs only through bob_make_live
   suggest-static-banners:
     run: python run.py suggest-static-banners
+    needs: network
     about: The static banner design guide, from the account's BEST image assets
     args:
       min-impressions:

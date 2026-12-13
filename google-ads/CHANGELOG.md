@@ -2,6 +2,13 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 6
+
+- Contract ver_1.2. `fetch`, `bootstrap`, `brief`, `analysis` (both can pull data they don't have yet) and
+  `suggest-static-banners` (downloads banner images) are marked `needs: network`. Every other command works on
+  the pulled files alone, so Bob runs it with no network, and it can run on the computer of someone using Bob
+  from their own Claude or Codex. Making changes live still runs only on Bob.
+
 ## 5
 
 - Banner images download in Bob. The static-banner analysis downloads each image from the URL Google Ads gives

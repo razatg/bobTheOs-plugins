@@ -14,7 +14,7 @@ scripts your agent runs. Use it for real questions until the answers are right.
 
 Ask your Claude or Codex, in that folder:
 
-> Make this folder a Bob plugin. Follow Bob's plugin contract (`contract/ver_1.1.md` in
+> Make this folder a Bob plugin. Follow Bob's plugin contract (`contract/ver_1.2.md` in
 > https://github.com/razatg/bobTheOs) and start from its template (`contract/template`). Keep my code and skill
 > as they are. Then run Bob's check on it and fix what it reports.
 
@@ -25,6 +25,9 @@ to learn the contract.
 - **Keys.** Never put a key, token or password in the folder. Your agent lists which keys the plugin needs; the
   people who own them send them to your Bob Admin, never in a chat.
 - **Real data.** No client names, account ids or real numbers in the folder. Tests use made-up data.
+- **What calls out.** Your agent marks each command that calls the platform (`needs: network`). Bob runs those
+  where the keys are; the others work on the pulled files alone, so they can also run on the computer of
+  someone using Bob from their own Claude or Codex. Check it marked every command that reaches the internet.
 - **Changes.** If it changes anything on a platform (a budget, a bid, a post), say so to your agent: in Bob,
   changes go live only after a person approves the exact proposal.
 
