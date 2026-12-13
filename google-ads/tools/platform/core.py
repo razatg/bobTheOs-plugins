@@ -473,6 +473,37 @@ def garf_command(query_path: Path, output_dir: Path, account: str, config: str |
     return cmd
 
 
+def file_period(path: Path) -> tuple[str, str]:
+    """The (start, end) a data file covers, from its name (<account>_<start>_<end>...); ("", "") without them."""
+    dates = re.findall(r"\d{4}-\d{2}-\d{2}", path.stem)
+    return (dates[0], dates[1]) if len(dates) >= 2 else ("", "")
+
+
+def newest_first(paths) -> list[Path]:
+    """Data files, newest data first: by the end of the period they cover, then its start, then when written.
+    What a folder happens to hold never decides; the dates do."""
+    def key(path: Path):
+        start, end = file_period(path)
+        try:
+            written = path.stat().st_mtime
+        except OSError:
+            written = 0
+        return (end, start, written, path.name)
+    return sorted(paths, key=key, reverse=True)
+
+
+def raw_for_customer_through(query_name: str, customer_id: str, through: dt.date) -> Path:
+    """The account's newest pull of a query, which must reach `through`: older data is never used in its place."""
+    path = find_newest_raw_for_customer(query_name, customer_id)
+    end = file_period(path)[1] if path else ""
+    if not path or end < through.isoformat():
+        normalized_customer = str(customer_id).replace("-", "")
+        found = f"the newest ends {end}" if path else "there is none"
+        die(f"{query_name} for account {normalized_customer} must reach {through} ({found}). Fetch it for the "
+            f"period ending {through}, then run this again.")
+    return path
+
+
 def newest_raw(query_name: str) -> Path:
     query_dir = RAW_DIR / query_name
     files = sorted(query_dir.glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -489,7 +520,7 @@ def find_newest_raw_for_customer(query_name: str, customer_id: str) -> Path | No
         path for path in query_dir.glob("*.csv")
         if path.stem.split("_", 1)[0].replace("-", "") == normalized_customer
     ]
-    files.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+    files = newest_first(files)
     return files[0] if files else None
 
 

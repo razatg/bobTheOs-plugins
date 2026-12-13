@@ -2,6 +2,16 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 7
+
+- Files are chosen by the period in their names, never by what else the folder holds. A stale per-type creative
+  file (one image-only file from 9–23 Nov) no longer hides the newer general creative file, which had made every
+  text asset invisible to `slice-creatives` and `suggest-creative-copy`. "Newest" now means the latest period
+  for every command that picks one, including `suggest-static-banners` and `suggest-static-variants`.
+- `bid-budget-recommend` uses only `bid_budget_inputs` and `change_history` pulls that reach the end of the
+  current week. An older one used to be taken silently: budgets weeks old, and cooldowns that missed recent
+  changes. It now says which to fetch.
+
 ## 6
 
 - Contract ver_1.2. `fetch`, `bootstrap`, `brief`, `analysis` (both can pull data they don't have yet) and

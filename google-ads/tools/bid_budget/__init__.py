@@ -54,7 +54,8 @@ def bid_budget_recommend(args: argparse.Namespace) -> None:
     if args.bid_budget:
         bb_path = Path(args.bid_budget).expanduser()
     else:
-        bb_path = newest_raw_for_customer("bid_budget_inputs", customer_id)
+        # Today's bids and budgets: a pull that reaches the trend's current week, never an older one.
+        bb_path = raw_for_customer_through("bid_budget_inputs", customer_id, expected_windows[0][1])
     bb_rows = read_csv(bb_path)
     foreign_bb_accounts = sorted({
         str(row.get("customer_id", "")).replace("-", "")
@@ -76,21 +77,18 @@ def bid_budget_recommend(args: argparse.Namespace) -> None:
             bb_index[cid]["_total_cost"] = 0.0
         bb_index[cid]["_total_cost"] += number(row.get("cost", 0))
 
-    # Build cooldown index from change_history: last CAMPAIGN/CAMPAIGN_BUDGET update per campaign
+    # Build cooldown index from change_history: last CAMPAIGN/CAMPAIGN_BUDGET update per campaign. Cooldowns are a
+    # safety rule, so the history must reach the trend's current week: an older one would miss recent changes.
     ch_index: dict[str, str] = {}  # campaign_id → most recent change date (ISO)
-    try:
-        ch_path = find_newest_raw_for_customer("change_history", customer_id)
-        if ch_path and ch_path.exists():
-            for row in read_csv(ch_path):
-                cid = str(row.get("campaign_id", "")).replace("-", "")
-                rtype = row.get("change_resource_type", "").upper()
-                op = row.get("operation", "").upper()
-                changed_at = (row.get("changed_at", "") or "")[:10]
-                if cid and op == "UPDATE" and rtype in ("CAMPAIGN", "CAMPAIGN_BUDGET") and changed_at:
-                    if cid not in ch_index or changed_at > ch_index[cid]:
-                        ch_index[cid] = changed_at
-    except (OSError, SystemExit):
-        pass  # change_history is informational; don't block recommend if unavailable
+    ch_path = raw_for_customer_through("change_history", customer_id, expected_windows[0][1])
+    for row in read_csv(ch_path):
+        cid = str(row.get("campaign_id", "")).replace("-", "")
+        rtype = row.get("change_resource_type", "").upper()
+        op = row.get("operation", "").upper()
+        changed_at = (row.get("changed_at", "") or "")[:10]
+        if cid and op == "UPDATE" and rtype in ("CAMPAIGN", "CAMPAIGN_BUDGET") and changed_at:
+            if cid not in ch_index or changed_at > ch_index[cid]:
+                ch_index[cid] = changed_at
 
     today_str = today().isoformat()
 

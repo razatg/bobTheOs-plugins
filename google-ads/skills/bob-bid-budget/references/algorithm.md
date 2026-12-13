@@ -58,8 +58,8 @@ new_daily_budget = current_daily_budget × (1 ± pct / 100)
 ## CLI Command
 
 ```bash
-# Generate recommendations from the exact current W0 campaign trend and
-# the selected account's newest bid_budget_inputs file.
+# Generate recommendations from the exact current W0 campaign trend, and the selected
+# account's bid_budget_inputs and change_history pulls that reach W0's end (it stops otherwise).
 ./bob bid-budget-recommend
 
 # Override inputs explicitly

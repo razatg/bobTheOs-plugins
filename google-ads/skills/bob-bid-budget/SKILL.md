@@ -40,6 +40,10 @@ At apply, eligible campaigns proceed while campaigns rejected by live checks are
 - The bid/budget weekly trend includes only campaigns marked `ENABLED` in the current W0 pull;
   that active-campaign set is applied to all three weeks. Current `bid_budget_inputs` are also
   restricted to enabled campaigns. Shared campaign-performance pulls remain status-unfiltered.
+- `bid-budget-recommend` uses only `bid_budget_inputs` and `change_history` that reach the end of the current W0
+  week (today's bids and budgets, and every recent change for cooldowns). If it says one "must reach <date>",
+  fetch that query for the period ending on that date (with `--reason`), then run it again. Never pass an older
+  file with `--bid-budget` to get past it.
 - Treat exclusions on the selected account's About page (Account Info) as authoritative scope for the current request. They are not
   a setup blocker and must never trigger a generic failsafe or be replaced by old backlog context.
 - **Check before fetching.** Use `./bob data-manifest` for the selected account and each exact date window. Do not inspect raw directories to infer coverage. If the raw windows are complete but the processed trend is wrong or stale, rebuild it without refetching.

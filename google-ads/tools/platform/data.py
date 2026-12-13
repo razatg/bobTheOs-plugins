@@ -9,12 +9,17 @@ from typing import Any
 
 from .core import *  # noqa: F403
 
+CREATIVE_KIND = re.compile(r"_creative_(headline|description|image|video)_period(?:_|$)")
+
+
 def newest_processed(subdir: str, customer_id: str | None = None) -> Path:
+    """The processed file with the newest data (by the period in its name). For creatives, the general file
+    (every asset type); the per-type files are chosen with it by _creative_processed_paths."""
     proc_dir = _resolve_processed_dir(subdir, customer_id)
-    files = sorted(proc_dir.glob("*.csv"), key=lambda p: p.stem.split("_")[1] if len(p.stem.split("_")) >= 2 else "", reverse=True)
+    files = [path for path in proc_dir.glob("*.csv") if not (subdir == "creative" and CREATIVE_KIND.search(path.stem))]
     if not files:
         die(f"no processed file found in {proc_dir}")
-    return files[0]
+    return newest_first(files)[0]
 
 
 def bid_budget_trend_path(customer_id: str, explicit: str | None = None) -> tuple[Path, list[tuple[dt.date, dt.date]]]:
@@ -74,27 +79,20 @@ def validate_bid_budget_trend_rows(
 
 
 def _creative_processed_paths(customer_id: str) -> list[Path]:
-    """Choose the newest processed file for each creative asset query."""
+    """The creative files to read: the newest general file (every asset type) and, for each asset type, its newest
+    own file when that is at least as new. A per-type file from an older period never hides the general file:
+    one stale image-only file once made every text asset in an account invisible."""
     creative_dir = account_processed_dir(customer_id, "creative")
-    specialised = list(creative_dir.glob(f"{str(customer_id).replace('-', '')}_*creative_*_period.csv"))
-    if not specialised:
-        return [newest_processed("creative", customer_id)]
-
-    def sort_key(path: Path):
-        dates = re.findall(r"\d{4}-\d{2}-\d{2}", path.stem)
-        try:
-            mtime = path.stat().st_mtime
-        except OSError:
-            mtime = 0
-        return (dates[-1] if dates else "", dates[0] if dates else "", mtime, path.name)
-
+    files = list(creative_dir.glob(f"{str(customer_id).replace('-', '')}_*.csv"))
+    general = newest_first([path for path in files if not CREATIVE_KIND.search(path.stem)])
     latest: dict[str, Path] = {}
-    for path in specialised:
-        match = re.search(r"_creative_(headline|description|image|video)_period(?:_|$)", path.stem)
-        asset_kind = match.group(1) if match else path.stem
-        if asset_kind not in latest or sort_key(path) > sort_key(latest[asset_kind]):
-            latest[asset_kind] = path
-    return sorted(latest.values(), key=lambda path: path.name)
+    for path in newest_first([path for path in files if CREATIVE_KIND.search(path.stem)]):
+        latest.setdefault(CREATIVE_KIND.search(path.stem).group(1), path)
+    if not general and not latest:
+        return [newest_processed("creative", customer_id)]   # says where it looked
+    newest_end = file_period(general[0])[1] if general else ""
+    chosen = [path for path in latest.values() if file_period(path)[1] >= newest_end]
+    return sorted([*general[:1], *chosen], key=lambda path: path.name)
 
 
 def _dedupe_creative_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
