@@ -12,35 +12,50 @@ scripts your agent runs. Use it for real questions until the answers are right.
 
 ## 2. Make it a Bob plugin
 
-Do this in Claude Code or Codex, not a normal chat: the agent has to clone two public repositories (this one and
-Bob's), move files and run the checks until they pass, which a chat with an attached zip can't do.
+Do this in Claude Code or Codex, not a normal chat: the agent has to download the rules and the check, move files
+and run the check until it passes, which a chat with an attached zip can't do. Nothing needs cloning.
 
 1. **Open your folder in your agent.** In the Claude desktop app: the Code tab, then choose your plugin's folder.
    Or start `claude` or `codex` in a terminal inside it. A zip: unzip it first and open the folder.
 2. **Paste the words below**, as they are.
 3. **Read its report.** It says what it moved, what it deleted, which keys and data files the plugin needs, and
    what it couldn't decide. Answer those (see "What only you can decide" below) and let it finish.
-4. **Check it yourself:** `python3 layout_check.py <folder>` from this repository shows no ✗.
+4. **Check it yourself:** `python3 ~/.bob-kit/layout_check.py .` in your folder shows no ✗.
 
 The words to paste:
 
-> Make this folder a Bob plugin for `razatg/bobTheOs-plugins`. Clone that repository and follow its
-> `BUILDING.md` (the section "The folder: what goes where") for the layout and names, and Bob's plugin
-> contract (`contract/ver_1.2.md` in `razatg/bobTheOs`) for `package.yaml`, starting from its
-> `contract/template`.
-> Move and rename files; keep my code's logic and my skills' instructions as they are, only fixing paths and
-> names that the move breaks. Delete real data and outputs from the folder (don't commit them anywhere) and
-> replace them in the tests with small made-up fixtures.
-> Then run `python3 layout_check.py <folder>` from that repository and Bob's check, and repeat until both pass.
-> Finish with: what you moved, what you deleted, which keys and data files the plugin needs, and anything you
-> couldn't decide.
+```text
+Make this folder a Bob plugin for razatg/bobTheOs-plugins.
+
+First download the rules, the check and Bob's contract, outside this folder:
+
+mkdir -p ~/.bob-kit
+curl -fsSo ~/.bob-kit/BUILDING.md https://raw.githubusercontent.com/razatg/bobTheOs-plugins/main/BUILDING.md
+curl -fsSo ~/.bob-kit/layout_check.py https://raw.githubusercontent.com/razatg/bobTheOs-plugins/main/layout_check.py
+curl -fsSo ~/.bob-kit/contract.md https://raw.githubusercontent.com/razatg/bobTheOs/main/contract/ver_1.2.md
+
+Follow ~/.bob-kit/BUILDING.md (the section "The folder: what goes where") for the layout and names, and
+~/.bob-kit/contract.md for package.yaml, starting from Bob's template:
+https://github.com/razatg/bobTheOs/tree/main/contract/template
+
+Move and rename files; keep my code's logic and my skills' instructions as they are, only fixing paths and
+names that the move breaks. Delete real data and outputs from the folder (don't commit them anywhere) and
+replace them in the tests with small made-up fixtures. Rename the folder to the plugin's name if it isn't.
+
+Then run python3 ~/.bob-kit/layout_check.py <this folder> and the plugin's own test, and repeat until there
+is no ✗. Don't copy anything from ~/.bob-kit into the plugin.
+
+Finish with: what you moved, what you deleted, which keys and data files the plugin needs, and anything you
+couldn't decide.
+```
 
 Your agent puts everything where [the folder section](#the-folder-what-goes-where-and-what-its-called) below
 says, under the names it gives, adds what Bob needs (`package.yaml`, a test, a README and a CHANGELOG) and
 checks it. You don't need to learn the contract or the layout.
 
 **A folder a team sends you:** unzip it into this repository (`bobTheOs-plugins/supply-funnel/`), open a Claude Code
-session here and paste the same words. BUILDING.md and the check are already here, so nothing needs cloning.
+session in it and paste the same words. Bob's own check runs on GitHub when you push, and in Bob when the plugin
+is submitted.
 
 **What only you can decide:**
 - **Keys.** Never put a key, token or password in the folder. Your agent lists which keys the plugin needs; the
