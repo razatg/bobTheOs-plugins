@@ -12,14 +12,35 @@ scripts your agent runs. Use it for real questions until the answers are right.
 
 ## 2. Make it a Bob plugin
 
-Ask your Claude or Codex, in that folder:
+Do this in Claude Code or Codex, not a normal chat: the agent has to clone two public repositories (this one and
+Bob's), move files and run the checks until they pass, which a chat with an attached zip can't do.
 
-> Make this folder a Bob plugin. Follow Bob's plugin contract (`contract/ver_1.2.md` in
-> https://github.com/razatg/bobTheOs) and start from its template (`contract/template`). Keep my code and skill
-> as they are. Then run Bob's check on it and fix what it reports.
+1. **Open your folder in your agent.** In the Claude desktop app: the Code tab, then choose your plugin's folder.
+   Or start `claude` or `codex` in a terminal inside it. A zip: unzip it first and open the folder.
+2. **Paste the words below**, as they are.
+3. **Read its report.** It says what it moved, what it deleted, which keys and data files the plugin needs, and
+   what it couldn't decide. Answer those (see "What only you can decide" below) and let it finish.
+4. **Check it yourself:** `python3 layout_check.py <folder>` from this repository shows no ✗.
 
-Your agent adds what Bob needs (`package.yaml`, a test, a README and a CHANGELOG) and checks it. You don't need
-to learn the contract.
+The words to paste:
+
+> Make this folder a Bob plugin for `razatg/bobTheOs-plugins`. Clone that repository and follow its
+> `BUILDING.md` (the section "The folder: what goes where") for the layout and names, and Bob's plugin
+> contract (`contract/ver_1.2.md` in `razatg/bobTheOs`) for `package.yaml`, starting from its
+> `contract/template`.
+> Move and rename files; keep my code's logic and my skills' instructions as they are, only fixing paths and
+> names that the move breaks. Delete real data and outputs from the folder (don't commit them anywhere) and
+> replace them in the tests with small made-up fixtures.
+> Then run `python3 layout_check.py <folder>` from that repository and Bob's check, and repeat until both pass.
+> Finish with: what you moved, what you deleted, which keys and data files the plugin needs, and anything you
+> couldn't decide.
+
+Your agent puts everything where [the folder section](#the-folder-what-goes-where-and-what-its-called) below
+says, under the names it gives, adds what Bob needs (`package.yaml`, a test, a README and a CHANGELOG) and
+checks it. You don't need to learn the contract or the layout.
+
+**A folder a team sends you:** unzip it into this repository (`bobTheOs-plugins/supply-funnel/`), open a Claude Code
+session here and paste the same words. BUILDING.md and the check are already here, so nothing needs cloning.
 
 **What only you can decide:**
 - **Keys.** Never put a key, token or password in the folder. Your agent lists which keys the plugin needs; the
@@ -40,8 +61,8 @@ Tell your agent:
 
 What each part is for:
 
-- **The folder list in `.github/workflows/bob.yml`.** On every push, GitHub runs Bob's own check on each folder
-  in this list: the same check Bob runs when you give it the plugin. A folder not in the list is never checked.
+- **The folder list in `.github/workflows/bob.yml`.** On every push, GitHub runs the layout check and Bob's own
+  check on each folder in this list: the same check Bob runs when you give it the plugin. A folder not in the list is never checked.
 - **The table in `README.md`.** One line on what your plugin does, so others can find it.
 - **The tag (`tiktok-ads/v1`).** A name for this exact version. You give Bob a link to the tag, so what your
   Admin approves is exactly this code; later changes don't reach Bob until you release them.
@@ -65,3 +86,81 @@ should match.
 Change it and test it with your agent as before, then ask your agent to raise its version and say what changed in
 its CHANGELOG. Tag it (`tiktok-ads/v2`) and give Bob the new link. Bob keeps the version your Admin approved until
 they approve the new one.
+
+## The folder: what goes where, and what it's called
+
+Bob's contract says what Bob **accepts**. This section says what **this repository** accepts: one layout and
+one set of names, so every plugin here looks the same and a reviewer knows where to look. You don't need to
+read it: your agent follows it when you give it the words in step 2, and `layout_check.py` checks it.
+
+```bash
+python3 layout_check.py <folder>
+```
+
+It lists every problem at once (Bob's own check stops at the first). `✗` must be fixed before the plugin is
+merged or tagged; `⚠` should be fixed, or explained in the pull request. GitHub runs it on every push too.
+
+### The tree
+
+```
+<plugin>/                        the plugin's name, e.g. supply-funnel
+├── package.yaml                 required: Bob's contract
+├── README.md                    required: what it does, for a person
+├── CHANGELOG.md                 required: "## <version>" for each release, newest first
+├── AGENTS.md                    optional: rules the agent follows in every task with this plugin
+├── run.py                       its entry point: python run.py <command> ...
+├── pyproject.toml, uv.lock      its libraries, each pinned name==version
+├── tools/                       all of its code (Python packages, SQL, registries, configs)
+├── apply/                       only if it changes things: the <kind>-apply commands
+├── skills/<plugin>-<topic>/     required, at least one
+│   ├── SKILL.md                 frontmatter: name (= the folder's name) and description
+│   └── references/*.md          pages the skill links to, read only when needed
+├── knowledge/*.md               business definitions, glossary, metric rules (package.yaml knowledge:)
+└── tests/
+    ├── test_<plugin>.py         test_*.py, run with no keys and no network
+    └── fixtures/                small made-up files the tests read
+```
+
+Nothing else sits at the top. Nothing in it is hidden except `.gitignore` (and no `.agents/`, `.claude/`,
+`.codex/`, `.cursor/`, `.vscode/` or `.idea/`: skills go in `skills/`).
+
+### Where your things go
+
+| You have | It goes | Called |
+|---|---|---|
+| A Python package or scripts (`growthos/`, `src/`, `scripts/`) | `tools/` | `tools/<snake_case>/`, `tools/<snake_case>.py` |
+| A CLI entry point (`cli.py`, `__main__.py`, a console script) | `run.py` at the top, calling into `tools/` | `python run.py <command>` |
+| Skills in `.agents/skills/`, `.claude/skills/`, `prompts/` | `skills/` | `skills/<plugin>-<topic>/SKILL.md` |
+| A skill's long reference pages | next to it | `skills/<plugin>-<topic>/references/<topic>.md` |
+| Glossary, knowledge base, metric definitions, requirements | `knowledge/` and `knowledge:` in package.yaml | `knowledge/<topic>.md`, e.g. `knowledge/glossary.md` |
+| Rules for every task (an analyst guide) | `AGENTS.md` | `AGENTS.md` |
+| Install steps, usage | `README.md` | `README.md` |
+| `setup.cfg`, `setup.py`, `requirements.txt` | `pyproject.toml` `[project] dependencies`, pinned, with `uv.lock` | |
+| Data exports, workbooks, CSV snapshots (`data/`) | **not in the folder.** Files a client keeps: `inputs:` in package.yaml. Files a person hands over: they arrive in `BOB_INPUT_DIR`. Data it pulls: `BOB_DATA_DIR`, with a `needs: network` command | |
+| Outputs, reports it made (`outputs/`) | **not in the folder.** A run writes to `BOB_DATA_DIR` | |
+| Test data | `tests/fixtures/`, made up, under 1 MB each | `tests/fixtures/<what>.csv` |
+| Keys, tokens, `.env` | **never in the folder.** `secrets:` or `sign_in:` in package.yaml | |
+
+### Names
+
+- **The plugin**: lowercase letters, digits and dashes, 2–40 characters, named for what it covers
+  (`supply-funnel`, `google-ads`), not the team or a code name. The folder, `name:` in package.yaml and the
+  release tag (`supply-funnel/v1`) all use it.
+- **Skills**: `<plugin>-<topic>`, lowercase with dashes (`supply-funnel-assessment`, `supply-funnel-cc-metrics`).
+  A plugin with one skill may call it just `<plugin>`. The frontmatter `name` is the folder's name.
+- **Commands** in package.yaml: lowercase verbs with dashes (`compare`, `rank-cities`, `investigate-projection`).
+  A command that changes something on a platform is `<kind>-apply`, and only that.
+- **Code**: Python files and packages in `snake_case`; tests are `tests/test_*.py`.
+- **Pages**: lowercase with dashes, `.md` (`knowledge/metric-registry.md`, `references/bike-t1-flow.md`). Only
+  `README.md`, `CHANGELOG.md`, `AGENTS.md` and `SKILL.md` are in capitals.
+- **Every file and folder**: no spaces, ASCII only, no `final`, `v2`, `copy` or dates in the name (the
+  CHANGELOG and tags carry versions).
+
+### Never in the folder
+
+- Real data: client or city numbers, exports, workbooks, outputs, screenshots of dashboards.
+- Keys, tokens, passwords, `.env`, key files.
+- Paths from someone's machine (`/Users/...`, `/home/...`, `C:\...`): say where a file comes from in words, or
+  as an `inputs:` name.
+- Build and tool leftovers: `.venv/`, `__pycache__/`, `*.egg-info/`, `build/`, `dist/`, `.DS_Store`.
+- Code of Bob's or of another plugin.

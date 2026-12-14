@@ -10,7 +10,8 @@ approves it before anyone can use it.
 | `meta-ads/` | Meta ads reporting through Meta's MCP server |
 | `creative-studio/` | Images and videos with Gemini, from briefs or handed-over image sets |
 
-To add or change a plugin: [BUILDING.md](BUILDING.md).
+To add or change a plugin, and what a plugin folder holds and what each thing is called: [BUILDING.md](BUILDING.md),
+checked by `python3 layout_check.py <folder>`.
 
 Every plugin follows Bob's plugin contract (`contract/ver_1.1.md` in Bob's repository). The check in
 `.github/workflows/bob.yml` runs Bob's own check on each plugin on every push. Tag releases per plugin:
