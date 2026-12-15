@@ -1,5 +1,5 @@
 name: meta-ads
-version: 2
+version: 3
 contract: ver_1.0
 owner: bob
 use_when: >-
@@ -15,7 +15,7 @@ secrets:
   META_ACCESS_TOKEN:
     label: Meta system-user access token (Employee role; ads_read and ads_mcp_management)
     get_from: Your Meta Business admin (Business Settings → System users; give it the ad accounts with view-only access)
-python: [httpx]
+python: [httpx, pyyaml]
 network: [mcp.facebook.com]
 test: python -m unittest discover -s tests -t .
 commands:
