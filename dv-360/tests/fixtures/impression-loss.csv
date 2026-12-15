@@ -1,0 +1,7 @@
+Insertion Order ID,Insertion Order,Rejection Reason,Targeted Impressions
+101,Example IO A,Budget,600
+101,Example IO A,Frequency cap,200
+102,Example IO B,,200
+,,,1000
+
+Report Time:,2026/12/15 06:00 GMT

@@ -8,6 +8,7 @@ approves it before anyone can use it.
 |---|---|
 | `google-ads/` | Google Ads app-campaign analysis, proposals, and approved changes |
 | `meta-ads/` | Meta ads reporting through Meta's MCP server |
+| `dv-360/` | Display & Video 360 metrics, budget against actual, impression loss and reach |
 | `creative-studio/` | Images and videos with Gemini, from briefs or handed-over image sets |
 
 To add or change a plugin, and what a plugin folder holds and what each thing is called: [BUILDING.md](BUILDING.md),

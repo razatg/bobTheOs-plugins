@@ -1,0 +1,100 @@
+name: dv-360
+version: 1                      # this plugin's release; each release has a CHANGELOG.md entry
+contract: ver_1.2
+owner: engineering
+use_when: >-
+  Display & Video 360 (DV360) questions: impressions, clicks, spend, CPM and conversions over a period or against
+  another one; budget against actual spend and pacing; why impressions were lost; unique reach and frequency; by
+  campaign, insertion order or line item. Read-only: it never changes anything in DV360.
+resource_id:                    # each advertiser's own id, checked when the Admin adds it
+  label: DV360 advertiser ID (digits only)
+  pattern: "[0-9]+"
+secrets:
+  DV360_SERVICE_ACCOUNT:
+    label: DV360 service account key (the whole JSON file)
+    get_from: Your Google Cloud owner, for a service account with read-only access to the advertisers in DV360
+    file: true
+python: pyproject.toml          # google-api-python-client and google-auth, pinned
+network: [doubleclickbidmanager.googleapis.com, displayvideo.googleapis.com, oauth2.googleapis.com, storage.googleapis.com]   # the last: finished reports
+timeout: 1800                   # Google can take many minutes to make a report
+test: python -m unittest discover -s tests -t .
+produces: [report]
+commands:
+  report:
+    run: python run.py report
+    needs: network
+    about: Impressions, clicks, CTR, spend, CPM and conversions for a period, and what changed against another one
+    args:
+      period: &period
+        type: text
+        about: "a Bob period: yesterday, last week, wow, mom, mtd, yesterday_vs_sdlw, or YYYY-MM-DD"
+      from: &from
+        type: text
+        about: first day, YYYY-MM-DD (with to), instead of period
+      to: &to
+        type: text
+        about: last day, YYYY-MM-DD
+      vs:
+        type: text
+        about: "compare with: previous (same length, just before), a Bob period, or FROM..TO"
+      level: &level
+        type: choice
+        about: what each row is
+        choices: [campaign, insertion-order, line-item]
+        default: campaign
+      by:
+        type: choice
+        about: one table for the period, or one row per day
+        choices: [total, day]
+        default: total
+      campaign: &campaign
+        type: text
+        about: only these campaigns, by ids (comma separated) or part of the name
+      top: &top
+        type: number
+        about: how many rows to print; the file has them all
+        default: 20
+  budget:
+    run: python run.py budget
+    needs: network
+    about: What each budget should have spent in the period, spread evenly over its dates, against what it spent
+    args:
+      period: *period
+      from: *from
+      to: *to
+      level:
+        type: choice
+        about: what each row is
+        choices: [campaign, insertion-order, line-item]
+        default: insertion-order
+      campaign: *campaign
+      top: *top
+  impression-loss:
+    run: python run.py impression-loss
+    needs: network
+    about: Impressions insertion orders lost, by Google's rejection reason
+    args:
+      period: *period
+      from: *from
+      to: *to
+      name:
+        type: text
+        about: only these insertion orders, by ids (comma separated) or part of the name
+      top: *top
+  reach:
+    run: python run.py reach
+    needs: network
+    about: Unique people reached and average frequency for a period of at most 92 days
+    args:
+      period: *period
+      from: *from
+      to: *to
+      level: *level
+      name:
+        type: text
+        about: only these rows, by ids (comma separated) or part of the name
+      top: *top
+  check-setup:
+    run: python run.py check-setup
+    needs: network
+    about: Try the key, the advertiser access and each report, and say what to fix

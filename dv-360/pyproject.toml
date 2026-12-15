@@ -1,0 +1,12 @@
+[project]
+name = "bob-plugin-dv-360"
+version = "1"
+requires-python = ">=3.12"
+# Every library the plugin needs, pinned to the version it was tested with.
+dependencies = [
+    "google-api-python-client==2.204.1",
+    "google-auth==2.63.6",
+]
+
+[tool.uv]
+package = false

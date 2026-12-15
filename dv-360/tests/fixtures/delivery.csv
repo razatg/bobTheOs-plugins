@@ -1,0 +1,9 @@
+Date,Campaign ID,Campaign,Insertion Order ID,Insertion Order,Line Item ID,Line Item,Advertiser Currency,Impressions,Clicks,Revenue (Adv Currency),Total Conversions
+2026/12/07,11,Example Launch,101,Example IO A,1001,Example LI 1,INR,"10,000",100,1000.00,10.00
+2026/12/08,11,Example Launch,101,Example IO A,1002,Example LI 2,INR,20000,100,3000.00,0.00
+2026/12/08,12,Example Always-on,102,Example IO B,1003,Example LI 3,INR,5000,0,9000.00,0.00
+2026/12/09,12,Example Always-on,199,Example IO Gone,1099,Example LI Gone,INR,1000,0,50.00,0.00
+,,,,,,,,36000,200,13050.00,10.00
+
+Report Time:,2026/12/15 06:00 GMT
+Date Range:,2026/12/07 to 2026/12/13

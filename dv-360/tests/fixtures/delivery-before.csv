@@ -1,0 +1,3 @@
+Date,Campaign ID,Campaign,Insertion Order ID,Insertion Order,Line Item ID,Line Item,Advertiser Currency,Impressions,Clicks,Revenue (Adv Currency),Total Conversions
+2026/11/30,11,Example Launch,101,Example IO A,1001,Example LI 1,INR,20000,100,2000.00,5.00
+,,,,,,,,20000,100,2000.00,5.00

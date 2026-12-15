@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        folder: [google-ads, meta-ads, creative-studio]          # add each plugin's folder here
+        folder: [google-ads, meta-ads, creative-studio, dv-360]          # add each plugin's folder here
     steps:
       - uses: actions/checkout@v4
       - name: Layout and names (BUILDING.md)
