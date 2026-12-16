@@ -35,7 +35,7 @@ DIMENSIONS = {
     "line_item_id": ("FILTER_LINE_ITEM", "Line Item ID"),
     "line_item": ("FILTER_LINE_ITEM_NAME", "Line Item"),
     "currency": ("FILTER_ADVERTISER_CURRENCY", "Advertiser Currency"),
-    "reason": ("FILTER_IMPRESSION_LOSS_REJECTION_REASON", "Rejection Reason"),
+    "reason": ("FILTER_IMPRESSION_LOSS_REJECTION_REASON", "Impression Loss Reason"),
 }
 METRICS = {
     "impressions": ("METRIC_IMPRESSIONS", "Impressions"),

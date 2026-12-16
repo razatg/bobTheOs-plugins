@@ -1,4 +1,4 @@
-Insertion Order ID,Insertion Order,Rejection Reason,Targeted Impressions
+Insertion Order ID,Insertion Order,Impression Loss Reason,Targeted Impressions
 101,Example IO A,Budget,600
 101,Example IO A,Frequency cap,200
 102,Example IO B,,200
