@@ -39,6 +39,10 @@ Use for questions comparing performance of a named campaign group — e.g. "all 
   --baseline data/processed/campaign-network/<account>_<sdlw>_<sdlw>.csv
 ```
 
+The search finds text inside longer names too ("patna" is in "Vishakapatnam"). Check the "Counted ... campaigns"
+line and leave out what was not meant. For many names at once (every city), match them once from the processed
+campaign file instead of one search per name.
+
 If processed campaign-network files are missing, regenerate them first:
 ```bash
 ./bob aggregate --grain campaign_network_period

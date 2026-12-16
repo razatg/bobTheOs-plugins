@@ -820,6 +820,22 @@ class TestProcessedPeriodMaterialization(unittest.TestCase):
                 dp.slice_campaigns(self._slice_args(current, "2026-05-25..2026-05-31"))
             self.assertIn(expected, err.getvalue())
 
+    def test_a_name_search_says_which_campaigns_it_counted(self):
+        customer, cur_path, base_path = self._write_campaign_network_pair()
+        saved_load_profile = dp.load_profile
+        dp.load_profile = lambda required=False: {"google_ads_customer_id": customer, "primary_goal": "installs"}
+        self.addCleanup(lambda: setattr(dp, "load_profile", saved_load_profile))
+        for path in (cur_path, base_path):
+            rows = dp.read_csv(path)
+            longer = [{**rows[0], "campaign_id": str(900 + n), "campaign_name": f"Rebranded {n:02}"} for n in range(12)]
+            dp.write_csv(path, [*rows, *longer], list(rows[0]))
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            dp.slice_campaigns(self._slice_args(cur_path, base_path, summary=True, top=1))
+        self.assertIn("Counted 13 campaigns: Brand Stable; Rebranded 00;", out.getvalue())
+        self.assertIn("; and 3 more", out.getvalue())
+
     def test_slice_campaigns_can_show_named_segment_network_split(self):
         customer, cur_path, base_path = self._write_campaign_network_pair()
         saved_load_profile = dp.load_profile

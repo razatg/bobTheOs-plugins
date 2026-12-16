@@ -2,6 +2,12 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 8
+
+- `--name-contains` (`slice-campaigns`, `compare-weeks`, `compare-months`) lists the campaigns it counted, the
+  first 10 by name. It finds text inside longer names too ("patna" is in "Vishakapatnam"), and nothing showed
+  that. What is counted, the totals and the saved files are unchanged.
+
 ## 7
 
 - Files are chosen by the period in their names, never by what else the folder holds. A stale per-type creative

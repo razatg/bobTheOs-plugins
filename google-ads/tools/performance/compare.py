@@ -407,6 +407,16 @@ def _slice_side(value: str, customer_id: str | None) -> Path:
     return path
 
 
+COUNTED_SHOWN = 10
+
+
+def _print_counted(cur_rows: list[dict], base_rows: list[dict]) -> None:
+    """The campaigns a name search counted: text found inside a longer name counts too, so say which they are."""
+    names = sorted({r.get("campaign_name", "") for r in [*cur_rows, *base_rows]})
+    more = f"; and {len(names) - COUNTED_SHOWN} more" if len(names) > COUNTED_SHOWN else ""
+    print(f"Counted {len(names)} campaign{'' if len(names) == 1 else 's'}: {'; '.join(names[:COUNTED_SHOWN])}{more}")
+
+
 def slice_campaigns(args: argparse.Namespace) -> None:
     profile = load_profile(required=False)
     primary_goal = args.goal or profile.get("primary_goal") or "in_app_conversions"
@@ -469,6 +479,7 @@ def slice_campaigns(args: argparse.Namespace) -> None:
         raise SystemExit(2)
     print(f"\nCampaign slice: name contains '{args.name_contains}'")
     print(f"Current: {cur_label}  |  Baseline: {base_label}")
+    _print_counted(cur_rows, base_rows)
 
     cur_reach_rows = None
     base_reach_rows = None
@@ -633,6 +644,7 @@ def compare_weeks(args: argparse.Namespace) -> None:
                 )
                 all_ok = False
                 continue
+            _print_counted(cur_rows, base_rows)
         if grain_name == "adgroup_network_period" and name_filter:
             cur_rows = [r for r in cur_rows if name_filter in r.get("campaign_name", "").lower()]
             base_rows = [r for r in base_rows if name_filter in r.get("campaign_name", "").lower()]
@@ -643,6 +655,7 @@ def compare_weeks(args: argparse.Namespace) -> None:
                 )
                 all_ok = False
                 continue
+            _print_counted(cur_rows, base_rows)
 
         # Optional: reach-only grain for campaign segment metric table.
         cur_reach_rows = None
@@ -807,6 +820,7 @@ def compare_months(args: argparse.Namespace) -> None:
                 )
                 all_ok = False
                 continue
+            _print_counted(cur_rows, base_rows)
         if grain_name == "adgroup_network_period" and name_filter:
             cur_rows = [r for r in cur_rows if name_filter in r.get("campaign_name", "").lower()]
             base_rows = [r for r in base_rows if name_filter in r.get("campaign_name", "").lower()]
@@ -817,6 +831,7 @@ def compare_months(args: argparse.Namespace) -> None:
                 )
                 all_ok = False
                 continue
+            _print_counted(cur_rows, base_rows)
 
         cur_reach_rows = None
         base_reach_rows = None
