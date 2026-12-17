@@ -19,6 +19,7 @@ from ..platform.core import *
 from ..platform.data import *
 from ..google_ads import *
 from ..platform.presentation import *
+from ..platform.handover import hand_over
 def _lang_canonical(ag_name: str) -> str:
     """Extract canonical language from ad group name (e.g. 'Tenglish' → 'Telugu')."""
     m = _LANG_RE.search(ag_name)
@@ -244,45 +245,6 @@ def _group_static_banner_assets(assets: list[dict[str, Any]]) -> dict[str, list[
             reverse=True,
         )
     return grouped
-
-
-def _write_static_banner_index_entry(index_path: Path, entry: str, section: str = "Design") -> None:
-    index_path.parent.mkdir(parents=True, exist_ok=True)
-    if index_path.exists():
-        text = index_path.read_text()
-    else:
-        text = "# Bob — Wiki Index\n\n## Analyses\n\n## Action Items\n\n## Design\n\n## Backlog\n"
-    if f"## {section}" not in text:
-        if "## Backlog" in text:
-            text = text.replace("## Backlog", f"## {section}\n\n## Backlog", 1)
-        else:
-            text = text.rstrip() + f"\n\n## {section}\n"
-    lines = text.splitlines()
-    out: list[str] = []
-    inserted = False
-    in_target_section = False
-    for line in lines:
-        if line.startswith("## "):
-            if in_target_section and not inserted:
-                out.append(entry)
-                inserted = True
-            in_target_section = line.strip() == f"## {section}"
-            out.append(line)
-            continue
-        if (
-            "Static Banner Design" in line
-            or "Account Design Guidance" in line
-            or ("[DESIGN.md]" in line and "[DESIGN_STRATEGY.md]" in line)
-        ):
-            if not inserted:
-                if in_target_section:
-                    out.append(entry)
-                    inserted = True
-            continue
-        out.append(line)
-    if in_target_section and not inserted:
-        out.append(entry)
-    index_path.write_text("\n".join(out).rstrip() + "\n")
 
 
 def _format_asset_metric_row(asset: dict[str, Any], currency: str) -> str:
@@ -835,8 +797,7 @@ def suggest_static_banners(args: argparse.Namespace) -> None:
     profile = load_profile(customer=getattr(args, "customer", None))
     customer_id = profile.get("google_ads_customer_id") or "unknown"
     currency = _currency_symbol(profile.get("currency", ""))
-    wiki_base = account_wiki_dir(customer_id) if customer_id != "unknown" else STATE_ROOT / "wiki"
-    design_dir = wiki_base / "design"
+    design_dir = STATE_ROOT / "design"
     strategy_guide_path = design_dir / "DESIGN_STRATEGY.md"
     design_md_path = design_dir / "DESIGN.md"
     strategy_input_path = design_dir / "banner-design-strategist-input.json"
@@ -985,7 +946,7 @@ def suggest_static_banners(args: argparse.Namespace) -> None:
             print(
                 "\nFollow the bob-static-images design guide with the strategist packet, save its JSON as "
                 f"{design_dir / 'banner-design-strategy.json'}, then finalize with:\n"
-                f"  ./bob suggest-static-banners --customer {customer_id} --force "
+                f"  suggest-static-banners --customer {customer_id} --force "
                 f"--strategy-json {design_dir / 'banner-design-strategy.json'}"
             )
         return
@@ -1013,14 +974,9 @@ def suggest_static_banners(args: argparse.Namespace) -> None:
         customer_id,
     )
     evidence_label = "BEST" if best_assets else "GOOD"
-    entry = (
-        "- [DESIGN.md](design/DESIGN.md) · "
-        "[DESIGN_STRATEGY.md](design/DESIGN_STRATEGY.md) — "
-        f"account design guidance from {today().isoformat()}; "
-        f"built from {len(primary_assets)} unique {evidence_label} visual families"
-        + ("; GOOD fallback used" if not best_assets else "")
-    )
-    _write_static_banner_index_entry(wiki_base / "Index.md", entry, section="Design")
+    note = f"Built from {len(primary_assets)} unique {evidence_label} visual families, {period_start} to {period_end}."
+    hand_over("creative", "Static banner design guide", f"{note}\n\n{design_md_path.read_text()}",
+              files={"DESIGN_STRATEGY.md": strategy_guide_path})
 
     print(f"banner strategy written:     {strategy_guide_path}")
     print(f"design spec written:         {design_md_path}")

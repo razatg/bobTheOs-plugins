@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from .guards import read_live_state, validate_plan
+from .guards import changed_fields, read_live_state, validate_plan
 from .main import Report, summary_table
 
 RETRY = {"error", "not_sent", "held"}
@@ -51,16 +51,11 @@ def _retry_fields(prior: list[dict]) -> set[tuple[str, str]] | None:
     return {(str(r["campaign_id"]), r["field"]) for r in prior if r.get("status") in RETRY}
 
 
-def _fields(change: dict) -> list[str]:
-    action = str(change.get("action", ""))
-    return (["target_cpa"] if "bid" in action else []) + (["daily_budget"] if "budget" in action else [])
-
-
 def _receipts(plan: dict, changes: list[dict], denied: dict, retry) -> dict[tuple[str, str], dict]:
     receipts = {(str(r["campaign_id"]), r["field"]): dict(r) for r in plan.get("apply_results") or []}
     for change in changes:
         cid = str(change["campaign_id"])
-        for field in _fields(change) or ["proposal"]:
+        for field in changed_fields(change) or ["proposal"]:
             if retry is not None and (cid, field) not in retry:
                 continue
             receipt = {"campaign": change.get("campaign_name", cid), "campaign_id": cid, "field": field,
@@ -81,11 +76,10 @@ def _operations(client, account: str, changes: list[dict], denied: dict, retry, 
 
     bids, budgets = [], []
     for change in changes:
-        cid, name, action = str(change["campaign_id"]), change.get("campaign_name", str(change["campaign_id"])), \
-            change["action"]
+        cid, name = str(change["campaign_id"]), change.get("campaign_name", str(change["campaign_id"]))
         if cid in denied:
             continue
-        if "bid" in action and change.get("proposed_target_cpa") and _wanted(retry, cid, "target_cpa"):
+        if change.get("proposed_target_cpa") and _wanted(retry, cid, "target_cpa"):
             op = client.get_type("CampaignOperation")
             op.update.resource_name = campaign_service.campaign_path(account, cid)
             op.update.target_cpa.target_cpa_micros = int(float(change["proposed_target_cpa"]) * 1_000_000)
@@ -93,7 +87,7 @@ def _operations(client, account: str, changes: list[dict], denied: dict, retry, 
             mask.paths.append("target_cpa.target_cpa_micros")
             op.update_mask.CopyFrom(mask)
             bids.append((name, cid, "target_cpa", change["proposed_target_cpa"], op))
-        if "budget" in action and change.get("proposed_daily_budget") and change.get("campaign_budget_id") \
+        if change.get("proposed_daily_budget") and change.get("campaign_budget_id") \
                 and _wanted(retry, cid, "daily_budget"):
             op = client.get_type("CampaignBudgetOperation")
             op.update.resource_name = budget_service.campaign_budget_path(account, str(change["campaign_budget_id"]))

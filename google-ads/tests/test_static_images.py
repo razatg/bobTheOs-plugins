@@ -37,8 +37,7 @@ class StaticImageTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.customer = "1234567890"
-        self.wiki = self.root / "wiki" / self.customer
-        self.wiki.mkdir(parents=True)
+        self.data = self.root / "data"
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -126,9 +125,9 @@ class StaticImageTests(unittest.TestCase):
                                customer=self.customer, input=str(source), min_impressions=None)
         with patch.object(variants, "load_profile", return_value={"creative_min_impressions": 50000,
                                                                  "google_ads_customer_id": self.customer}), \
-             patch.object(variants, "account_wiki_dir", lambda _: self.wiki):
+             patch.object(variants, "STATE_ROOT", self.data):
             variants.suggest_static_variants(args)
-        manifests = list((self.wiki / "design" / "creative-sources").glob("*/manifest.json"))
+        manifests = list((self.data / "design" / "creative-sources").glob("*/manifest.json"))
         self.assertEqual(len(manifests), 1)
         prepared = json.loads(manifests[0].read_text())
         self.assertEqual(prepared["selection"], "campaign")
@@ -153,7 +152,7 @@ class StaticImageTests(unittest.TestCase):
             variants.suggest_static_variants(args)
 
     def test_preparation_writes_an_image_set_any_creative_plugin_can_take(self):
-        run_dir = self.wiki / "design" / "creative-sources" / "abc"
+        run_dir = self.data / "design" / "creative-sources" / "abc"
         run_dir.mkdir(parents=True)
         (run_dir / "1.png").write_bytes(png_bytes((80, 60)))
         manifest = {"selection": "low", "period": {"start": "2026-11-01", "end": "2026-11-15"},
@@ -169,7 +168,7 @@ class StaticImageTests(unittest.TestCase):
         self.assertNotIn("ad_group_id", json.dumps(doc))      # placements stay in Google Ads' own record
 
     def _creative(self, outputs, source=None):
-        sources = self.wiki / "design" / "creative-sources" / "abc"
+        sources = self.data / "design" / "creative-sources" / "abc"
         sources.mkdir(parents=True, exist_ok=True)
         (sources / "manifest.json").write_text(json.dumps({"customer_id": self.customer, "assets": [
             {"asset_id": "1", "ad_group_id": "11", "ad_id": "101",
@@ -190,17 +189,32 @@ class StaticImageTests(unittest.TestCase):
             {"file": "outputs/a.png", "derived_from": ["1"], "status": "ready"},
             {"file": "outputs/a.png", "derived_from": ["1"], "status": "pending"},
             {"file": "outputs/a.png", "derived_from": ["2"], "status": "ready"}])
-        plan = __import__("yaml").safe_load(variants.creative_plan(path).read_text())
+        plan, files = variants.creative_plan(path)
         self.assertEqual({(c["ad_group_id"], c["ad_id"]) for c in plan["changes"]}, {("11", "101"), ("22", "202")})
-        self.assertTrue(plan["changes"][0]["replacement_image"].endswith("outputs/a.png"))
         self.assertEqual(plan["blocked_candidates"][0]["asset_id"], "2")   # no placement to replace
-        self.assertEqual(Path(plan["manifest"]), sources / "manifest.json")
-        self.assertEqual(len(plan["files"]), 2)    # the manifest and the image travel with the proposal
+        self.assertEqual(files, {"manifest.json": sources / "manifest.json",
+                                 "images/a.png": (path.parent / "outputs" / "a.png").resolve()})
+        self.assertEqual(plan["files"], ["images/a.png", "manifest.json"])    # both travel with the proposal
         self.assertEqual(len(plan["changes"][0]["image_sha256"]), 64)
         with patch.object(variants, "load_profile", return_value={"google_ads_customer_id": self.customer}), \
                 redirect_stdout(StringIO()), redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit):
             variants.static_variants_propose(SimpleNamespace(creative=str(path)))
         self.assertIn("resolve these Google Ads placements first", error.getvalue())
+
+    def test_a_ready_creative_becomes_a_proposal_that_carries_its_images(self):
+        path, sources = self._creative([{"file": "outputs/a.png", "derived_from": ["1"], "status": "ready"}])
+        manifest = json.loads((sources / "manifest.json").read_text())
+        manifest["assets"][0].update(width=80, height=60)
+        (sources / "manifest.json").write_text(json.dumps(manifest))
+        result = self.root / "result"
+        result.mkdir()
+        with patch.object(variants, "load_profile", return_value={"google_ads_customer_id": self.customer}), \
+                patch.dict("os.environ", {"BOB_RESULT_DIR": str(result)}), redirect_stdout(StringIO()):
+            variants.static_variants_propose(SimpleNamespace(creative=str(path)))
+        saved = json.loads((result / "result.json").read_text())
+        self.assertEqual((saved["kind"], len(saved["proposal"]["changes"])), ("proposal", 2))
+        self.assertEqual(saved["files"], ["images/a.png", "manifest.json"])
+        self.assertTrue((result / "images" / "a.png").is_file())
 
     def test_a_creative_not_made_from_this_accounts_images_cannot_be_published(self):
         path, _ = self._creative([{"file": "outputs/a.png", "derived_from": ["hero"], "status": "ready"}],

@@ -2,7 +2,7 @@
 
 Google Ads app-campaign analysis and changes for Bob: period comparisons, delta diagnosis, campaign segments,
 creative underperformance, change history, bid and budget recommendations, and replacing low-performing text and
-static assets. What every `package.yaml` field means: `contract/ver_1.2.md` in Bob's repository.
+static assets. What every `package.yaml` field means: `contract/ver_1.3.md` in Bob's repository.
 
 ## What it needs
 

@@ -32,7 +32,7 @@ First download the rules, the check and Bob's contract, outside this folder:
 mkdir -p ~/.bob-kit
 curl -fsSo ~/.bob-kit/BUILDING.md https://raw.githubusercontent.com/razatg/bobTheOs-plugins/main/BUILDING.md
 curl -fsSo ~/.bob-kit/layout_check.py https://raw.githubusercontent.com/razatg/bobTheOs-plugins/main/layout_check.py
-curl -fsSo ~/.bob-kit/contract.md https://raw.githubusercontent.com/razatg/bobTheOs/main/contract/ver_1.2.md
+curl -fsSo ~/.bob-kit/contract.md https://raw.githubusercontent.com/razatg/bobTheOs/main/contract/ver_1.3.md
 
 Follow ~/.bob-kit/BUILDING.md (the section "The folder: what goes where") for the layout and names, and
 ~/.bob-kit/contract.md for package.yaml, starting from Bob's template:

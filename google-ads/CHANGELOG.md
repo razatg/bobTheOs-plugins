@@ -2,6 +2,23 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 9
+
+- **Any bid or budget change can be proposed in one step.** `bid-budget-propose --changes` takes a CSV or JSON file, or
+  JSON, however it was worked out. It fills in campaign names, current values and budget ids, leaves out rows that
+  change nothing and says what could not go live. Budget-only changes work. No base recommendation, output path or
+  linked decision is needed any more. `creative-copy-propose` works the same way.
+- Contract ver_1.3: the plugin no longer reads or writes wiki files. Proposals, design guides and published analyses are
+  handed to Bob, which saves them. Working files (candidates, banner images) stay in the account's data folder. A
+  proposal carries its images with it.
+- When going live, a change larger than the account's usual step is no longer refused for lacking a forecast: the
+  person approved those exact values. Still held: a campaign that is paused, excluded or gone, a budget that now belongs
+  to another campaign, and a live value that moved so that an approved increase would now be a cut (or the reverse).
+- `bid-budget-validate` and `bid-budget-retrospective` are gone: Bob gives the approval hash, and the second only ever
+  pointed to the decision review.
+- The main instructions (AGENTS.md and the skills) are about a third of their former length, and no longer tell Bob to say a question can't be answered.
+- Proposals saved by earlier versions can still be made live, except static images: propose those again.
+
 ## 8
 
 - `--name-contains` (`slice-campaigns`, `compare-weeks`, `compare-months`) lists the campaigns it counted, the

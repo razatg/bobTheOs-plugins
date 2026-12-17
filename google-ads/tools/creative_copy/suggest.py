@@ -162,7 +162,7 @@ def suggest_creative_copy(args: argparse.Namespace) -> None:
         c["change_index"] = i
 
     today = _dt.date.today().isoformat()
-    out_dir = Path(getattr(args, "output_dir", None) or STATE_ROOT / "wiki" / "action-items")
+    out_dir = STATE_ROOT / "creative-copy"
     out_dir.mkdir(parents=True, exist_ok=True)
     yaml_path = out_dir / f"creative-copy-{today}.yaml"
     prompt_path = out_dir / f"creative-copy-{today}-prompt.txt"
@@ -171,12 +171,9 @@ def suggest_creative_copy(args: argparse.Namespace) -> None:
     _strip = {"_metric_note"}
     yaml_changes = [{k: v for k, v in c.items() if k not in _strip} for c in changes]
     plan = {
-        "decision_required": True,
         "date": today,
         "customer_id": customer_id,
         "changes": yaml_changes,
-        "applied": False,
-        "applied_at": None,
     }
     with open(yaml_path, "w") as f:
         _yaml.dump(plan, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
@@ -220,7 +217,6 @@ def suggest_creative_copy(args: argparse.Namespace) -> None:
         print(f"  {b_path}  (assets {fid}–{lid})")
     print(f"\n{len(changes)} assets across {len({c['campaign_id'] for c in changes})} campaigns.")
     print("Use the bob-creative-copy skill: collect each batch's {id,text} suggestions, then save the selected set:")
-    print(f'  ./bob creative-copy-propose --plan {yaml_path} --changes-json \'[...json...]\' --output <final-plan.yaml>')
-    print('Review the saved final plan, record/link the decision, then apply only that plan with explicit approval.')
+    print("  creative-copy-propose --changes '[...json...]'")
 
 __all__ = [name for name in globals() if not name.startswith("__")]

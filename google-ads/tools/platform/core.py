@@ -349,12 +349,6 @@ def account_processed_dir(customer_id: str, subdir: str) -> Path:
     return PROCESSED_DIR / customer_id.replace("-", "") / subdir
 
 
-def account_wiki_dir(customer_id: str) -> Path:
-    """The account's wiki folder as Bob handed it to this run (BOB_WIKI_DIR): Bob saves what is written there."""
-    handed = os.getenv("BOB_WIKI_DIR", "")
-    return Path(handed) if handed else STATE_ROOT / "wiki" / customer_id.replace("-", "")
-
-
 def _resolve_processed_dir(subdir: str, customer_id: str | None) -> Path:
     """Return per-account dir if it exists, else fall back to legacy flat dir."""
     if customer_id:

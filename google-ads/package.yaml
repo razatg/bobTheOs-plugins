@@ -1,6 +1,6 @@
 name: google-ads
-version: 8                 # this plugin's release; each release has a CHANGELOG.md entry
-contract: ver_1.2
+version: 9                 # this plugin's release; each release has a CHANGELOG.md entry
+contract: ver_1.3
 owner: engineering
 use_when: >-
   Google Ads app-campaign performance: period comparisons, delta diagnosis, campaign segments,
@@ -67,15 +67,11 @@ resource_settings:           # per Google Ads account, on the client's PLUGINS t
     min: 0
     default: 14
 network: [googleads.googleapis.com, oauth2.googleapis.com, tpc.googlesyndication.com]   # the last: banner images
-wiki: write                  # its plans, guides and reviews go in each account's wiki folder
 analysis: analysis           # behind Bob's analysis tools (catalog, prepare, analyze, explore, publish)
 ledger:                      # the type of a post whose turn ran the command
   bid-budget-propose: proposal
-  bid-budget-validate: proposal
   creative-copy-propose: proposal
-  suggest-static-variants: proposal
   static-variants-propose: proposal
-  bid-budget-retrospective: review
 metrics:                     # what a decision may predict, measured by metric-values in its review
   command: metric-values
   names: [cost, installs, in_app_conversions, cpi, cpa, ctr_percent, cpc]
@@ -89,7 +85,7 @@ commands:                    # each: what it runs, what it does, the --options i
   brief:
     run: python run.py brief
     needs: network
-    about: 'Situation evidence for one question: performance, goals, rules and earlier decisions, in bounded form'
+    about: 'Performance evidence for one question, with the account''s settings and goals, in bounded form'
     args:
       focus:
         type: choice
@@ -327,39 +323,20 @@ commands:                    # each: what it runs, what it does, the --options i
         about: show them without saving
   bid-budget-propose:
     run: python run.py bid-budget-propose
-    about: Save the chosen bid and budget changes as a proposal to approve; changes nothing in Google Ads
+    about: Save any bid and budget changes as a proposal to approve. It fills in campaign names and current values,
+      leaves out rows that change nothing, and changes nothing in Google Ads
     args:
-      plan:
+      changes:
         type: text
-        about: the recommendation file it starts from
+        about: 'the new values: a CSV or JSON file, or JSON. Each row: campaign_id (or exact campaign_name), target_cpa
+          and/or daily_budget, and optionally rationale'
         required: true
-      changes-json:
+      rationale:
         type: text
-        about: the chosen changes, as JSON
-        required: true
-      output:
-        type: text
-        about: where to save the proposal
-        required: true
-  bid-budget-validate:
-    run: python run.py bid-budget-validate
-    about: Check a bid and budget proposal offline and give its approval hash; changes nothing
-    args:
-      plan:
-        type: text
-        about: the proposal file
-        required: true
+        about: why, for changes that carry no rationale of their own
   bid-budget-apply:
     run: python -m apply bid-budget
     about: Make an approved bid and budget proposal live; runs only through bob_make_live
-  bid-budget-retrospective:
-    run: python run.py bid-budget-retrospective
-    about: Whether bid and budget changes made earlier are working
-    args:
-      plan:
-        type: text
-        about: the proposal that was made live
-        required: true
   suggest-creative-copy:
     run: python run.py suggest-creative-copy
     about: A plan to replace LOW text assets, with the BEST ones as examples
@@ -371,18 +348,13 @@ commands:                    # each: what it runs, what it does, the --options i
     run: python run.py creative-copy-propose
     about: Save the chosen text replacements as a proposal to approve; changes nothing in Google Ads
     args:
+      changes:
+        type: text
+        about: 'the chosen replacements, as JSON or a JSON file: [{"id": 1, "text": "..."}] with the candidates'' numbers'
+        required: true
       plan:
         type: text
-        about: the copy plan it starts from
-        required: true
-      changes-json:
-        type: text
-        about: the chosen replacements, as JSON
-        required: true
-      output:
-        type: text
-        about: where to save the proposal
-        required: true
+        about: the candidates they were chosen from; the newest when left out
   creative-copy-apply:
     run: python -m apply creative-copy
     about: Make an approved text-asset proposal live; runs only through bob_make_live
@@ -417,7 +389,7 @@ commands:                    # each: what it runs, what it does, the --options i
         about: comma-separated asset ids, with selection assets
   static-variants-propose:
     run: python run.py static-variants-propose
-    about: The proposal to put a creative's ready images into its ads, checked offline, with its approval hash
+    about: The proposal to put a creative's ready images into its ads, checked offline
     args:
       creative:
         type: text

@@ -15,6 +15,7 @@ from ..google_ads import *
 from ..platform.presentation import *
 from .suggest import *
 from .rules import validate_copy
+from ..platform.handover import hand_over, table
 
 
 def _merge_proposal_choices(plan: dict, choices: list[dict]) -> list[dict]:
@@ -67,20 +68,17 @@ def _merge_proposal_choices(plan: dict, choices: list[dict]) -> list[dict]:
 
 def creative_copy_propose(args: argparse.Namespace) -> None:
     """Save final asset choices without requiring an agent to hand-edit a mutation file."""
-    import copy
     import yaml
     profile = load_profile(required=True)
     account = str(profile['google_ads_customer_id']).replace('-', '')
-    original, target = Path(args.plan).resolve(), Path(args.output).resolve()
-    wiki = account_wiki_dir(account).resolve()
-    if not original.is_relative_to(wiki) or not target.is_relative_to(wiki):
-        die('creative proposals must stay in the selected account wiki')
-    plan = yaml.safe_load(original.read_text())
-    if str(plan.get('customer_id', '')).replace('-', '') != account or plan.get('applied'):
-        die('creative baseline must be unapplied and belong to the selected account')
-    if plan.get('apply_results') or plan.get('applied_at') or plan.get('last_apply_at'):
-        die('execution has started; preserve receipts and reconcile or retry the existing plan')
-    changes = json.loads(args.changes_json)
+    candidates = [Path(args.plan)] if args.plan else sorted((STATE_ROOT / 'creative-copy').glob('*.yaml'))
+    if not candidates:
+        die('there are no copy candidates yet: run suggest-creative-copy first')
+    plan = yaml.safe_load(candidates[-1].read_text())
+    if str(plan.get('customer_id', '')).replace('-', '') != account:
+        die('these copy candidates belong to another account')
+    given = args.changes.strip()
+    changes = json.loads(given if given.startswith(('[', '{')) else Path(given).read_text())
     errors = []
     if not isinstance(changes, list) or len(changes) > 1000:
         die('changes must be a bounded list')
@@ -105,16 +103,12 @@ def creative_copy_propose(args: argparse.Namespace) -> None:
     if errors:
         print(json.dumps({'saved': False, 'errors': errors}))
         raise SystemExit(2)
-    plan.setdefault('baseline_changes', copy.deepcopy(plan.get('changes', [])))
-    plan.update(changes=changes, decision_required=True, applied=False)
-    for key in ('groups', 'approved_hash', 'apply_results', 'applied_at', 'applied_by', 'decision_id'):
-        plan.pop(key, None)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(yaml.safe_dump(plan, sort_keys=False, allow_unicode=True))
-    from ..platform.plans import plan_hash
-    print(json.dumps({'saved': True, 'proposal': str(target), 'plan_hash': plan_hash(plan),
-                      'status': 'Draft saved; not live. After the user approves these exact changes, make them '
-                                'live with bob_make_live (google-ads, creative-copy-apply); live checks run then.'}))
+    columns = {'campaign_name': 'Campaign', 'ad_group_name': 'Ad group', 'field_type': 'Field',
+               'current_text': 'Text now', 'suggested_text': 'New text (none: removed)', 'rationale': 'Why'}
+    body = f'{len(changes)} text assets change.\n\n' + table(changes, columns)
+    hand_over('proposal', f'New ad copy for {len(changes)} assets', body,
+              proposal={'customer_id': account, 'changes': changes})
+    print(body)
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

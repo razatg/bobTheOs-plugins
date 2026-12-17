@@ -8,7 +8,7 @@ import datetime as dt
 import json
 import os
 import re
-import uuid
+import tempfile
 from pathlib import Path
 
 from ..performance.adhoc import (
@@ -21,7 +21,8 @@ from ..performance.adhoc import (
 from ..performance.aggregate import ensure_processed_file_for_period
 from ..performance.fetch import fetch
 from ..performance.manifest import _manifest_pull_status
-from ..platform.core import RAW_DIR, account_wiki_dir, find_processed_files_for_period, load_profile
+from ..platform.core import RAW_DIR, find_processed_files_for_period, load_profile
+from ..platform.handover import hand_over
 from ..platform.presentation import read_csv
 
 
@@ -124,7 +125,7 @@ def prepare_dataset(
 
 
 def publish_result(result: AnalysisResult, title: str, output_format: str) -> dict[str, object]:
-    customer_id, profile = selected_account()
+    selected_account()   # refuses when there is none
     clean_title = " ".join(title.split()).strip()
     if not clean_title or len(clean_title) > 120:
         raise AnalysisError("title must contain 1 to 120 characters")
@@ -132,23 +133,15 @@ def publish_result(result: AnalysisResult, title: str, output_format: str) -> di
     suffix = {"markdown": ".md", "md": ".md", "csv": ".csv"}.get(normalized_format)
     if suffix is None:
         raise AnalysisError("format must be markdown or csv")
-    slug = re.sub(r"[^a-z0-9]+", "-", clean_title.lower()).strip("-")[:60] or "analysis"
-    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d-%H%M%S")
-    filename = f"{slug}-{stamp}-{uuid.uuid4().hex[:6]}{suffix}"
-    wiki_root = account_wiki_dir(customer_id)
-    target = wiki_root / "analyses" / filename
-    target.parent.mkdir(parents=True, exist_ok=True)
     if suffix == ".csv":
-        _write_csv(target, result)
+        with tempfile.TemporaryDirectory() as folder:
+            rows = Path(folder) / "rows.csv"
+            _write_csv(rows, result)
+            hand_over("analysis", clean_title, f"{result.method_summary}\n\n{len(result.rows)} rows, in the attached file.",
+                      files={"rows.csv": rows})
     else:
-        target.write_text(_markdown(result, clean_title), encoding="utf-8")
-    _append_index(wiki_root, clean_title, filename, str(profile.get("account_name") or "Account"))
-    return {
-        "artifact": f"wiki/{customer_id}/analyses/{filename}",
-        "title": clean_title,
-        "format": "csv" if suffix == ".csv" else "markdown",
-        "rows": len(result.rows),
-    }
+        hand_over("analysis", clean_title, _markdown(result))
+    return {"title": clean_title, "format": "csv" if suffix == ".csv" else "markdown", "rows": len(result.rows)}
 
 
 def _date_window(from_date: str, to_date: str) -> tuple[dt.date, dt.date]:
@@ -218,8 +211,8 @@ def _write_csv(path: Path, result: AnalysisResult) -> None:
         writer.writerows(result.rows)
 
 
-def _markdown(result: AnalysisResult, title: str) -> str:
-    lines = ["← [Wiki Index](../Index.md)", "", f"# {title}", "", result.method_summary, ""]
+def _markdown(result: AnalysisResult) -> str:
+    lines = [result.method_summary, ""]
     if not result.rows:
         return "\n".join(lines + ["No matching rows.", ""])
     widths = {
@@ -248,18 +241,3 @@ def _display(value: object) -> str:
     if isinstance(value, float):
         return f"{value:.6f}".rstrip("0").rstrip(".")
     return str(value).replace("|", "\\|").replace("\n", " ")
-
-
-def _append_index(wiki_root: Path, title: str, filename: str, account_name: str) -> None:
-    index = wiki_root / "Index.md"
-    if index.exists():
-        content = index.read_text(encoding="utf-8", errors="replace").rstrip()
-    else:
-        wiki_root.mkdir(parents=True, exist_ok=True)
-        content = f"# {account_name} Wiki\n\n## Analyses"
-    if "## Analyses" not in content:
-        content += "\n\n## Analyses"
-    entry = f"- {dt.date.today().isoformat()} — [{title}](analyses/{filename})"
-    if entry not in content:
-        content += "\n" + entry
-    index.write_text(content + "\n", encoding="utf-8")

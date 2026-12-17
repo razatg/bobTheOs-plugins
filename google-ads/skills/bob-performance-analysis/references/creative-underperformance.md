@@ -32,34 +32,7 @@ If bootstrap data is stale:
 # Optional: --output FILE to save full flagged CSV
 ```
 
-Do not filter the CSV manually or use pandas/grep to find LOW rows. `slice-creatives` does all filtering.
-
-**Step 3 (optional) — Generate copy plan + agent prompt:**
-```bash
-./bob suggest-creative-copy
-# Output:
-#   wiki/action-items/creative-copy-YYYY-MM-DD.yaml    — plan with BEST examples + LOW-action candidates
-#   wiki/action-items/creative-copy-YYYY-MM-DD-prompt.txt  — compact prompt for any agent (Codex, Claude, GPT)
-```
-
-See `references/creative-copy-suggest.md` for the full workflow.
-
-**Step 4 (optional) — Prepare LOW static image replacement candidates:**
-```bash
-./bob suggest-static-variants
-# Output:
-#   wiki/{customer_id}/design/low-static-variants/YYYY-MM-DD/manifest.json
-#   downloaded source images when URLs are available
-```
-
-Then follow the `bob-static-images` skill: hand the printed image set to a creative plugin for review-only edits. Generation must not upload or replace Google Ads assets.
-
-To make an approved preview live, follow `bob-static-images`: `static-variants-propose --creative
-wiki/<creative page>.files/creative.json`, then `bob_make_live` (`static-variants-apply`).
-
-**Step 5 (after agent fills suggestions) — text changes:** save them with `creative-copy-propose`, show
-the changes, and after the user's explicit approval call `bob_make_live` (`creative-copy-apply`) with the
-saved proposal and its `plan_hash` (see `bob-creative-copy`).
+Next, when asked: new text for LOW assets is the `bob-creative-copy` skill; new images are `bob-static-images`.
 
 ## What `slice-creatives` Does
 
@@ -81,77 +54,7 @@ Then show the low-action table from the CLI output.
 
 ## Suggested Actions
 
-- **pause**: low-action text asset — stop serving, review copy
-- **replace text**: LOW-action text asset — use `suggest-creative-copy` and `creative-copy-propose`, then `bob_make_live` only after explicit user approval
-- **replace static image preview**: LOW `IMAGE` asset — use `suggest-static-variants`, then the `bob-static-images` handover to a creative plugin
-- **apply approved static image**: approved generated `IMAGE` replacement — use `static-variants-propose`, then `bob_make_live` (`static-variants-apply`) after explicit approval
+- **pause**: low-action text asset with no good replacement
+- **replace text** or **replace image**: low-action asset worth another try (`bob-creative-copy`, `bob-static-images`)
 - **review media**: LOW `YOUTUBE_VIDEO` or `MEDIA_BUNDLE` asset — review for refresh; no automated generation path yet
 - **observe**: low-watch — monitor for one more week before acting
-
-## Wiki / Artefact
-
-Once the findings are on screen, proactively offer to save — don't wait to be asked:
-
-```
-Save creative report to wiki? → wiki/analyses/creative-underperformance-<YYYY-MM-DD>.md
-```
-
-**Write the file directly from the output already printed in this conversation.** Do NOT re-run `slice-creatives`. Do NOT run `--output`. Do NOT read any CSV file. All numbers (counts, tables, patterns) are already on screen — copy them into the template below.
-
-**Include every row of every table — no truncation.** The chat response may show 10 rows to avoid scroll; the wiki file must include all of them. A partial table makes the report unactionable.
-
-After writing, add one line to `wiki/Index.md` under `## Analyses`:
-```
-- [Creative Underperformance — YYYY-MM-DD](analyses/creative-underperformance-YYYY-MM-DD.md) — <N> low-action (<pattern headline, e.g. "English TEXT, Bike campaigns">)
-```
-
-File structure:
-
-```markdown
----
-date: <YYYY-MM-DD>
-intent: creative_underperformance
-period: <start>–<end>
-min_impressions: <creative_min_impressions from profile>
----
-
-← [Wiki Index](../Index.md)
-
-# Creative Underperformance Report: <YYYY-MM-DD>
-
-## Summary
-- **Total LOW (≥<min_imp> impressions):** <N>
-- **Low-Action (2+ metrics worse):** <N text> + <N video/image>
-- **Low-Watch (1 metric worse):** <N>
-
-## Patterns
-- Asset types: <from CLI "[Patterns]" line>
-- Field types: <from CLI "[Patterns]" line>
-- Common terms: <from CLI "[Patterns]" line>
-- Top ad groups: <from CLI "[Patterns]" list>
-
-## Low-Action Assets
-
-### TEXT
-
-| Asset | Field | CTR% | TypeAvg | CTI% | TypeAvg | CPC | TypeAvg |
-|---|---|---|---|---|---|---|---|
-<rows from TEXT LOW-ACTION table>
-
-### VIDEO / IMAGE
-
-| Asset name/ID | Type | CTR% | TypeAvg | CTI% | TypeAvg | CPC | TypeAvg |
-|---|---|---|---|---|---|---|---|
-<rows from VIDEO / IMAGE LOW table>
-
-## Low-Watch (monitor 1 more week)
-<top 10 from CLI output>
-
-## Actions
-
-### Pause / Replace
-- <asset IDs/names with field_type from Low-Action table>
-
-### Observe Next Week
-- <Low-Watch assets>
-```

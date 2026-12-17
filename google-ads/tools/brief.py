@@ -1,5 +1,4 @@
-"""A bounded situation brief: the account's performance evidence. Bob's `./bob brief` adds its memory part
-(goals, account rules, decision history) to what this prints."""
+"""A bounded situation brief: the account's performance evidence, with its settings and goals."""
 from __future__ import annotations
 
 import argparse
@@ -82,7 +81,7 @@ def build_brief(*, focus: str = "all", period: str = "wow", offline: bool = Fals
         result['performance_drivers'] = sorted(drivers, key=lambda row: abs(float(row.get('current_cost') or 0) - float(row.get('baseline_cost') or 0)), reverse=True)[:10]
     if focus in {'all', 'bids'}:
         result['baseline'] = _baseline(profile)
-    return {**result, 'entities': list(campaigns)}   # Bob's brief adds their decision history
+    return result
 
 
 def _baseline(profile):
@@ -114,7 +113,7 @@ def _run(args):
 
 
 def register_commands(sub):
-    brief = sub.add_parser("brief", help="bounded situation evidence, goals, rules and decision history")
+    brief = sub.add_parser("brief", help="bounded performance evidence with settings and goals")
     brief.add_argument("--account")
     brief.add_argument("--focus", choices=["all", "performance", "bids", "creative"], default="all")
     brief.add_argument("--period", default="wow")

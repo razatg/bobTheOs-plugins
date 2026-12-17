@@ -231,14 +231,3 @@ def _ad_operation(client, resource: str, images: list[str], item: dict, new_asse
 def _message(exc: Exception) -> str:
     failure = getattr(exc, "failure", None)
     return "; ".join(str(e.message) for e in failure.errors) if failure is not None else str(exc)
-
-
-def read_local(base: Path) -> Callable[[str], bytes]:
-    """For the propose step in Bob's shell: read an image by its path, relative ones from the image set's folder."""
-    def read(written: str) -> bytes:
-        path = Path(written).expanduser()
-        path = path if path.is_absolute() else (base / path).resolve()
-        if not path.is_file():
-            raise ApplyError(f"replacement image not found: {path}")
-        return path.read_bytes()
-    return read

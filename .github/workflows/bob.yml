@@ -12,6 +12,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Layout and names (BUILDING.md)
         run: python3 layout_check.py ${{ matrix.folder }}
-      - uses: razatg/bobTheOs/contract@ver_1.2
+      - uses: razatg/bobTheOs/contract@ver_1.3
         with:
           folder: ${{ matrix.folder }}

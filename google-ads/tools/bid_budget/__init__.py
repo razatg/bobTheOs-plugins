@@ -1,4 +1,4 @@
-"""Bid and budget recommendation, application, and retrospective commands."""
+"""Bid and budget recommendations (bid_budget_recommend) and proposals (propose.py)."""
 
 from __future__ import annotations
 
@@ -11,29 +11,7 @@ from ..platform.core import *  # noqa: F403
 from ..platform.data import *  # noqa: F403
 from ..google_ads import *  # noqa: F403
 from ..platform.presentation import *  # noqa: F403
-
-def _write_plan_review(plan: dict, path: Path) -> dict:
-    """Publish the exact saved choices and receipts as a customer-readable CSV."""
-    receipts = plan.get('apply_results', [])
-    fields = ['campaign_id', 'campaign_name', 'action', 'current_target_cpa', 'proposed_target_cpa',
-              'current_daily_budget', 'proposed_daily_budget', 'rationale', 'forecast', 'status', 'reason']
-    rows = []
-    for change in plan.get('changes', []):
-        results = [r for r in receipts if str(r.get('campaign_id')) == str(change.get('campaign_id'))]
-        row = {key: change.get(key, '') for key in fields}
-        row['status'] = '; '.join(f"{r['field']}: {r['status']}" for r in results) or 'proposed; not live checked'
-        row['reason'] = '; '.join(dict.fromkeys(r['error'] for r in results if r.get('error')))
-        rows.append(row)
-    review = path.with_suffix('.review.csv')
-    write_csv(review, rows, fields)
-    result = {'review': str(review)}
-    account = str(plan.get('customer_id', '')).replace('-', '')
-    wiki = account_wiki_dir(account).resolve()
-    if review.resolve().is_relative_to(wiki):
-        relative = review.resolve().relative_to(wiki).as_posix()
-        result['artifact'] = f'[[artifact:wiki/{account}/{relative}|Review proposal and results]]'
-    return result
-
+from .propose import bid_budget_propose  # noqa: F401
 
 def bid_budget_recommend(args: argparse.Namespace) -> None:
     profile = load_profile(required=False)
@@ -151,7 +129,7 @@ def bid_budget_recommend(args: argparse.Namespace) -> None:
 
         # CPA for CAC guard: use actual W0 CPA if available; fall back to target_cpa bid
         w0_cpa = w0_cost / w0_conv if w0_conv > 0 else 0.0
-        from .guards import eligibility
+        from ...apply.guards import eligibility
         last_change = ch_index.get(cid, "")
         vol_ok, cac_ok, cooldown_ok = eligibility(
             w0_inst, w0_cpa if w0_cpa > 0 else target_cpa_bid,
@@ -304,159 +282,8 @@ def bid_budget_recommend(args: argparse.Namespace) -> None:
     )
     all_rows = [{**c, **{k: "" for k in BID_BUDGET_REC_COLUMNS if k not in c}} for c in changes]
     write_csv(csv_path, all_rows, BID_BUDGET_REC_COLUMNS)
-    print(f"\nrecommendation CSV written: {csv_path}")
-
-    # Write YAML plan
-    wiki_base = account_wiki_dir(customer) if customer != "unknown" else STATE_ROOT / "wiki"
-    yaml_path = Path(args.yaml_output).expanduser() if args.yaml_output else (
-        wiki_base / "action-items" / f"bid-budget-{date_str}.yaml"
-    )
-    yaml_path.parent.mkdir(parents=True, exist_ok=True)
-
-    try:
-        import yaml as _yaml
-        plan = {
-            "decision_required": True,
-            "generated": date_str,
-            "customer_id": str(customer).replace("-", ""),
-            "current_iso_week": int(current_iso) if str(current_iso).isdigit() else current_iso,
-            "signal_basis": f"W{current_iso} CPI vs avg(prior 2 weeks)",
-            "cac_ceiling": cac_ceiling,
-            "change_pct": change_pct,
-            "cooldown_days": cooldown_days,
-            "changes": [
-                {
-                    "campaign_id": c["campaign_id"],
-                    "campaign_name": c["campaign_name"],
-                    "action": c["action"],
-                    "field": "target_cpa" if "bid" in c["action"] else "daily_budget",
-                    "current_target_cpa": number(c["current_target_cpa"]),
-                    "proposed_target_cpa": number(c["proposed_target_cpa"]) if c.get("proposed_target_cpa") else None,
-                    "current_daily_budget": number(c["current_daily_budget"]),
-                    "proposed_daily_budget": number(c["proposed_daily_budget"]) if c.get("proposed_daily_budget") else None,
-                    "campaign_budget_id": c.get("campaign_budget_id", ""),
-                    "w0_cpi": number(c["w0_cpi"]),
-                    "ref_cpi": number(c["ref_cpi"]),
-                    "w0_cpm": number(c["w0_cpm"]),
-                    "ref_cpm": number(c["ref_cpm"]),
-                    "w0_conv_rate_pct": number(c.get("w0_conv_rate_pct", 0)),
-                    "w1_conv_rate_pct": number(c.get("w1_conv_rate_pct", 0)),
-                    "conv_rate_declining": c.get("conv_rate_declining", "False") == "True",
-                    "last_bid_budget_change_date": c.get("last_bid_budget_change_date", "unknown"),
-                    "days_since_last_change": c.get("days_since_last_change", "unknown"),
-                    "cooldown_ok": c.get("cooldown_ok", "True") == "True",
-                    "rationale": c["rationale"],
-                    "forecast": c["forecast"],
-                    "cac_guard_passed": c["cac_guard_passed"] == "True",
-                }
-                for c in changes
-            ],
-            "skipped": [{"campaign_id": s["campaign_id"], "campaign_name": s["campaign_name"], "reason": s["reason"]} for s in skipped],
-            "applied": False,
-            "applied_at": None,
-            "applied_by": None,
-        }
-        import copy
-        plan["baseline_changes"] = copy.deepcopy(plan["changes"])
-        yaml_path.write_text(_yaml.dump(plan, default_flow_style=False, allow_unicode=True, sort_keys=False))
-        print(f"mutation plan written: {yaml_path}")
-        print(json.dumps(_write_plan_review(plan, yaml_path)))
-    except ImportError:
-        print("note: pyyaml not installed — YAML plan not written. Run: pip install pyyaml")
-
-
-def bid_budget_propose(args: argparse.Namespace) -> None:
-    """Save a discretionary final proposal without applying or approving it."""
-    import json
-    import math
-    import yaml
-    from .guards import plan_hash
-    profile = load_profile(required=True)
-    account = str(profile['google_ads_customer_id']).replace('-', '')
-    original = Path(args.plan).resolve()
-    target = Path(args.output).resolve()
-    wiki = account_wiki_dir(account).resolve()
-    if not original.is_relative_to(wiki) or not target.is_relative_to(wiki):
-        die('baseline and final proposal must stay in the selected account wiki')
-    plan = yaml.safe_load(original.read_text())
-    if str(plan.get('customer_id', '')).replace('-', '') != account or plan.get('applied'):
-        die('baseline must be unapplied and belong to the selected account')
-    if plan.get('apply_results') or plan.get('applied_at'):
-        die('execution has started; preserve receipts and reconcile or retry the existing plan')
-    changes = json.loads(args.changes_json)
-    allowed = {'campaign_id', 'campaign_name', 'action', 'proposed_target_cpa', 'proposed_daily_budget',
-               'campaign_budget_id', 'rationale', 'forecast'}
-    if not isinstance(changes, list) or len(changes) > 1000:
-        die('changes must be a bounded list')
-    baseline = {str(row['campaign_id']): row for row in plan.get('changes', [])}
-    merged = []
-    for change in changes:
-        if not isinstance(change, dict):
-            die('each proposal must be an object')
-        base = baseline.get(str(change.get('campaign_id', '')), {})
-        unexpected = set(change) - allowed - set(base)
-        if unexpected:
-            die('unsupported bid proposal fields: ' + ', '.join(sorted(unexpected)))
-        change = dict(base, **change)
-        if not change.get('rationale'):
-            die('each proposal requires an evidence-backed rationale')
-        if not str(change.get('campaign_id', '')).isdigit():
-            die('each proposal requires an exact campaign ID')
-        for field in ('proposed_target_cpa', 'proposed_daily_budget'):
-            if change.get(field) is not None and not math.isfinite(float(change[field])):
-                die('proposed values must be finite')
-        merged.append(change)
-    changes = merged
-    if len({str(row['campaign_id']) for row in changes}) != len(changes):
-        die('duplicate campaign actions')
-    plan.setdefault('baseline_changes', plan.get('changes', []))
-    plan.update(changes=changes, decision_required=True, applied=False)
-    for field in ('approved_hash', 'apply_results', 'applied_at', 'applied_by', 'decision_id'):
-        plan.pop(field, None)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(yaml.safe_dump(plan, sort_keys=False, allow_unicode=True))
-    print(json.dumps({'proposal': str(target), **_write_plan_review(plan, target), 'plan_hash': plan_hash(plan),
-                      'status': 'draft; requires decision and explicit approval; current state checked at apply'}))
-
-
-def bid_budget_validate(args: argparse.Namespace) -> None:
-    """Return an offline draft check and approval hash; live checks belong at apply."""
-    import json
-    import yaml
-    from .guards import plan_hash
-    plan = yaml.safe_load(Path(args.plan).read_text())
-    profile = load_profile(required=True)
-    customer = str(profile["google_ads_customer_id"]).replace("-", "")
-    if str(plan.get('customer_id', '')).replace('-', '') != customer or plan.get('applied'):
-        die('draft must be unapplied and belong to the selected account')
-    changes = plan.get('changes')
-    if not isinstance(changes, list) or not all(isinstance(row, dict) for row in changes):
-        die('draft changes must be a list of objects')
-    print(json.dumps({**_write_plan_review(plan, Path(args.plan)), 'plan_hash': plan_hash(plan), 'live_checked': False,
-                      'status': 'Draft only; current campaign state is checked at apply.'}, indent=2))
-
-
-def bid_budget_retrospective(args: argparse.Namespace) -> None:
-    try:
-        import yaml as _yaml
-    except ImportError:
-        die("pyyaml is required. Install: pip install pyyaml")
-
-    plan_path = Path(args.plan).expanduser()
-    if not plan_path.exists():
-        die(f"plan file not found: {plan_path}")
-    plan = _yaml.safe_load(plan_path.read_text())
-
-    if not plan.get("applied"):
-        die("plan has not been applied yet — nothing to evaluate")
-
-    # The previous direction-only CPI verdict contradicted its own forecasts,
-    # used one network row and could include pre-action days. Never emit it.
-    if not plan.get("decision_id"):
-        print("Inconclusive: this legacy plan has no recorded prediction. No causal or performance verdict can be inferred from its action name.")
-        return
-    print(f"Review the recorded prediction with ./bob decision review {plan['decision_id']} --source <exact-window processed CSV>.")
-    return
+    print(f"\nSaved for this account: {csv_path}\nTo propose them, or your own version of this file: "
+          f"bid-budget-propose --changes {csv_path}")
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

@@ -33,9 +33,9 @@ coherent family, then adaptations), even for named assets.
 
 ## Design guidance
 
-A new concept needs the account's guidance: `wiki/<customer ID>/design/DESIGN.md` and
-`DESIGN_STRATEGY.md`. If either is missing or stale, create both first with
-[design-guide.md](references/design-guide.md). Hand them to the creative plugin as its guidance files.
+A new concept needs the account's guidance, `DESIGN.md` and `DESIGN_STRATEGY.md`. `suggest-static-banners` says
+where they are when they are current; otherwise make them with [design-guide.md](references/design-guide.md). Hand
+them to the creative plugin as its guidance files.
 An edit may use them but does not need them.
 
 ## Hand over
@@ -45,19 +45,13 @@ plugin's own skill for its brief format). Its outputs are review-only.
 
 ## Publish (separate approval)
 
-Only after an explicit chat instruction such as "make all live" or "make <name> live":
+When the person asks to put the images live ("make all live", "make <name> live"), propose them from the `creative.json`
+attached to the creative's saved page:
 
 ```bash
 ./bob static-variants-propose --creative wiki/<page>.files/creative.json
 ```
 
-It prints the replacements and the proposal's `plan_hash`. Show the user the replacements; once they
-approve them, publish with `bob_make_live`: plugin `google-ads`, command `static-variants-apply`, plan =
-the printed proposal, approval_hash = its `plan_hash`.
-
-"Make all live" means every `ready` output of the latest creative presented for this account; a named
-instruction applies only that output. The propose command builds the plan from the creative's outputs and
-this account's own placement record and checks sizes and placements offline; Bob checks the user's write
-permission when making it live, and the approval covers the exact image files. If it reports placements that cannot be resolved, stop and tell the user
-which images they are. A creative made from images that did not come from this account cannot be
-published here. Generation, viewing and editing guidance are never publishing approval.
+It takes the creative's `ready` images into every placement of the images they were made from, checks sizes and
+placements, and saves the proposal with the images. If it names placements it cannot resolve, tell the person which.
+A creative made from images that are not this account's cannot be published here.

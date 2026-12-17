@@ -57,8 +57,8 @@ The CLI command and reference columns are agent-internal routing only — never 
 | Question to present to user | Agent: CLI command | Agent: Reference |
 |---|---|---|
 | What should I do with my bids this week? | `bid-budget-recommend` | `bob-bid-budget` skill → `algorithm.md` |
-| Show me the current bid and budget plan | read `wiki/{id}/action-items/bid-budget-YYYY-MM-DD.yaml` | `bob-bid-budget` skill → `mutation-plan.md` |
-| Are the bid changes from last week working? | `bid-budget-retrospective --plan ...` | `bob-bid-budget` skill → `retrospective.md` |
+| Show me the latest bid and budget proposal | `bob_search`, kind proposal | `bob-bid-budget` skill |
+| Are the bid changes from last week working? | `compare-weeks` around the day they went live | `bob-bid-budget` skill |
 
 ### Group 5: Diagnostic
 

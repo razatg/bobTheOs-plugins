@@ -9,7 +9,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
-from google_ads.tools.bid_budget.guards import CampaignState, plan_hash, validate_plan
+from google_ads.apply.guards import CampaignState, validate_plan
 from google_ads.tools.creative_copy.rules import validate_copy
 
 
@@ -23,8 +23,7 @@ class FinalPlanTests(unittest.TestCase):
         self.profile = {'google_ads_customer_id': '123', 'cac_ceiling': 200,
                         'bid_budget_change_pct': 10, 'bid_budget_cooldown_days': 14}
         self.live = {'1': CampaignState('1', True, 100, 1000, 50, 80, None, '2')}
-        self.plan = {'customer_id': '123', 'changes': [{'campaign_id': '1', 'action': 'increase_bid',
-                                                     'proposed_target_cpa': 110}]}
+        self.plan = {'customer_id': '123', 'changes': [{'campaign_id': '1', 'proposed_target_cpa': 110}]}
 
     def check(self):
         return validate_plan(self.plan, self.profile, self.live, on_date=dt.date(2026, 9, 20), permission='read_write')
@@ -32,23 +31,18 @@ class FinalPlanTests(unittest.TestCase):
     def test_changed_plan_is_checked_against_live_value_not_embedded_flags(self):
         self.assertTrue(self.check()[0].allowed)
         self.plan['changes'][0]['proposed_target_cpa'] = 150
-        self.plan['changes'][0]['cac_guard_passed'] = True
-        self.assertFalse(self.check()[0].allowed)
-        self.plan['changes'][0].update(rationale='Evidence supports testing a larger step; risk is higher cost.',
-                                       forecast='Review CPA after seven mature days.')
-        self.assertTrue(self.check()[0].allowed)
+        self.assertTrue(self.check()[0].allowed)      # a bigger step than usual is the user's call: a warning
         self.assertTrue(self.check()[0].warnings)
+        self.plan['changes'][0]['current_target_cpa'] = 90      # approved as an increase from 90 to 95 ...
+        self.plan['changes'][0]['proposed_target_cpa'] = 95
+        self.assertIn('moved past the approved one', self.check()[0].reasons[0])     # ... now a cut from 100
         self.plan['changes'][0]['proposed_target_cpa'] = float('nan')
         self.assertFalse(self.check()[0].allowed)
 
-    def test_marketing_departures_need_explanation_but_disabled_targets_still_fail(self):
+    def test_marketing_departures_are_warnings_but_disabled_targets_fail(self):
         for fields in ({'last_change': dt.date(2026, 9, 19)}, {'installs': 0},
                        {'actual_cpa': 300}):
             self.live['1'] = replace(CampaignState('1', True, 100, 1000, 50, 80, None, '2'), **fields)
-            self.plan['changes'][0].pop('rationale', None)
-            self.assertFalse(self.check()[0].allowed)
-            self.plan['changes'][0].update(rationale='Cited evidence supports this experiment; risk discussed.',
-                                           forecast='Review against prediction after seven days.')
             self.assertTrue(self.check()[0].allowed)
             self.assertTrue(self.check()[0].warnings)
         self.live['1'] = replace(self.live['1'], enabled=False)
@@ -67,13 +61,6 @@ class FinalPlanTests(unittest.TestCase):
         self.plan['changes'] = self.plan['changes'][:1]
         self.profile['daily_change_cap'] = 0
         self.assertTrue(self.check()[0].allowed)
-
-    def test_approval_hash_binds_values_but_not_execution_receipts(self):
-        approved = plan_hash(self.plan)
-        self.plan['apply_results'] = []
-        self.assertEqual(plan_hash(self.plan), approved)
-        self.plan['changes'][0]['proposed_target_cpa'] = 105
-        self.assertNotEqual(plan_hash(self.plan), approved)
 
     def test_copy_names_and_duplicates_are_checked_but_style_is_advisory(self):
         self.assertEqual(validate_copy('Try the app', 'DESCRIPTION'), ())
@@ -99,7 +86,7 @@ class FinalPlanTests(unittest.TestCase):
         self.assertFalse(self.check()[0].allowed)
         self.profile['goals'] = {'excluded_entities': ['2']}
         self.live['2'] = CampaignState('2', True, 100, 1000, 50, 80, None, '2')
-        self.plan['changes'][0].update(action='increase_bid_and_budget', campaign_budget_id='2', proposed_daily_budget=1100)
+        self.plan['changes'][0].update(campaign_budget_id='2', proposed_daily_budget=1100)
         verdict = self.check()[0]
         self.assertFalse(verdict.allowed)
         self.assertIn('budget change would affect an excluded campaign', verdict.reasons)

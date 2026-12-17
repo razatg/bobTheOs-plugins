@@ -1,14 +1,13 @@
 ---
 name: bob-wings-it
-description: Use registered read-only analysis operations for normal performance, bid/budget and creative investigations, or novel analyses. Never grants mutation permission.
+description: Use for Google Ads questions no ready command answers, and to drill down inside any other Google Ads investigation.
 ---
 
-# Registered analytical drill-down
+# Work it out
 
-Use during ordinary performance, bid/budget and creative investigations as well as novel read-only questions. Another domain recipe need not fail first. This grants no mutation permission.
+Use Bob's analysis tools (data catalog, prepare, analyze) with plugin `google-ads`: filter, group, join and derive
+over the account's tables. For logic they cannot express, materialize the tables and write your own Python, then
+verify the result against the source totals. Your own Python on any table a command saved is fine too.
 
-Inspect the data catalog, resolve dates and prepare registered selected-account datasets through Bob's typed tools. Prefer the bounded operation graph. Aggregate additive inputs before deriving ratios; respect source-grain reach and compatible joins.
-
-If the graph cannot express the required analysis, use the supported materialize → sandbox exploration → verify route, restricted to returned inputs in the disposable workspace. Verification is a sanity check, not proof of arbitrary code correctness or causality. Never access arbitrary files, the network or Google Ads from exploration code.
-
-Ask when a material business assumption is unresolved, not for routine analytical groupings. Explain executed methods, caveats and returned warnings. Persist consequential results as decision evidence; publish a complete artifact when requested. Never invent unavailable datasets or dimensions; use the failsafe for genuinely unsupported requirements.
+Add up before you divide, keep reach and frequency at the grain they came in, and join only on keys both tables
+have. Say which data you used, what you assumed and how sure you are.

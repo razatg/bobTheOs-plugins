@@ -17,6 +17,7 @@ from ..platform.data import *
 from ..google_ads import *
 from ..platform.presentation import *
 from .analyze import *
+from ..platform.handover import hand_over, table
 
 def _select_static_rows(rows: list[dict[str, Any]], args: argparse.Namespace, min_imp: float) -> list[dict[str, Any]]:
     selection = getattr(args, "selection", "low") or "low"
@@ -71,8 +72,7 @@ def suggest_static_variants(args: argparse.Namespace) -> None:
     """Prepare selected static images for source-guided review-only variants."""
     profile = load_profile(customer=getattr(args, "customer", None))
     customer_id = profile.get("google_ads_customer_id") or "unknown"
-    wiki_base = account_wiki_dir(customer_id) if customer_id != "unknown" else STATE_ROOT / "wiki"
-    design_dir = wiki_base / "design"
+    design_dir = STATE_ROOT / "design"
 
     selection = getattr(args, "selection", "low") or "low"
     min_imp = float(getattr(args, "min_impressions", None) if getattr(args, "min_impressions", None) is not None
@@ -204,10 +204,9 @@ def _static_variant_manifest_assets(manifest_path: Path) -> tuple[dict[str, Any]
     return manifest, {str(asset.get("asset_id", "")): asset for asset in assets if asset.get("asset_id")}
 
 
-def creative_plan(creative_path: Path) -> Path:
-    """An apply plan from a creative made from this account's image set: every ready image output replaces
-    the images it was derived from, in each of their placements. Kept beside the source manifest, so a
-    retry skips what was already replaced."""
+def creative_plan(creative_path: Path) -> tuple[dict, dict[str, Path]]:
+    """The proposal for a creative made from this account's image set, and the files it needs: every ready image
+    replaces the images it was derived from, in each of their placements."""
     try:
         doc = json.loads(creative_path.read_text())
     except (OSError, ValueError) as exc:
@@ -217,68 +216,52 @@ def creative_plan(creative_path: Path) -> Path:
             or source.get("plugin") != "google-ads" or not source.get("ref"):
         die("this creative was not made from a Google Ads image set, so there is nothing in an ad to replace")
     manifest_path = Path(str(source["ref"]))
-    _manifest, assets = _static_variant_manifest_assets(manifest_path)
-    changes, blocked = [], []
+    manifest, assets = _static_variant_manifest_assets(manifest_path)
+    files, changes, blocked = {"manifest.json": manifest_path}, [], []
     for output in doc.get("outputs") or []:
         if output.get("status") != "ready" or output.get("media", "image") != "image":
             continue
         image = (creative_path.parent / str(output.get("file", ""))).resolve()
+        if not image.is_file():
+            die(f"the creative's image {output.get('file')} is missing")
+        name = f"images/{image.name}"
+        if files.setdefault(name, image) != image:
+            die(f"two images of this creative are both called {image.name}")
         for asset_id in output.get("derived_from") or []:
             asset = assets.get(str(asset_id))
             placements = _asset_placements(asset) if asset else []
             if not _placements_publish_ready(placements):
                 blocked.append({"asset_id": str(asset_id), "reason": "Google Ads placement details are required"})
                 continue
-            digest = hashlib.sha256(image.read_bytes()).hexdigest() if image.is_file() else ""
+            digest = hashlib.sha256(image.read_bytes()).hexdigest()
             changes += [{"asset_id": str(asset_id), "ad_group_id": placement["ad_group_id"], "ad_id": placement["ad_id"],
-                         "replacement_image": str(image), "image_sha256": digest, "action": "replace"}
+                         "replacement_image": name, "image_sha256": digest, "action": "replace"}
                         for placement in placements]
-    plan_path = manifest_path.parent / f"apply-{doc.get('run_id') or 'creative'}.yaml"
-    import yaml as _yaml
-    previous = (_yaml.safe_load(plan_path.read_text()) or {}) if plan_path.exists() else {}
-    plan = {"customer_id": _manifest.get("customer_id", ""), "manifest": str(manifest_path), "creative": str(creative_path),
-            "changes": changes, "blocked_candidates": blocked, "applied": False,
-            # handed to the apply run, read-only (kernel.runtime.make_live)
-            "files": sorted({str(manifest_path), *(change["replacement_image"] for change in changes)}),
-            "apply_results": previous.get("apply_results") or []}
-    for key in ("decision_id", "applied", "applied_at", "applied_by"):   # Bob's receipts survive a rebuild
-        if previous.get(key):
-            plan[key] = previous[key]
-    plan_path.write_text(_yaml.dump(plan, default_flow_style=False, allow_unicode=True, sort_keys=False))
-    return plan_path
+    return {"customer_id": manifest.get("customer_id", ""), "manifest": "manifest.json", "changes": changes,
+            "blocked_candidates": blocked, "files": sorted(files)}, files
 
 
 def static_variants_propose(args: argparse.Namespace) -> None:
-    """Build the proposal for a creative's ready images, check it offline and print the changes and their
-    approval hash. Bob's bob_make_live tool makes it live once the user approves those exact changes."""
-    from ..platform.plans import plan_hash
+    """Build the proposal for a creative's ready images and check it offline."""
     from ...apply.main import ApplyError
-    from ...apply.static_variants import prepare, read_local
+    from ...apply.static_variants import prepare
 
-    import yaml as _yaml
-    plan_path = creative_plan(Path(args.creative).expanduser())
-    plan = _yaml.safe_load(plan_path.read_text()) or {}
-    if plan.get("applied"):
-        die(f"this creative is already live (since {plan.get('applied_at')})")
-    manifest_path = Path(str(plan.get("manifest", "")))
-    manifest, _assets = _static_variant_manifest_assets(manifest_path)
+    plan, files = creative_plan(Path(args.creative).expanduser())
     profile = load_profile(required=True)
     profile["google_ads_customer_id"] = str(profile.get("google_ads_customer_id", "")).replace("-", "")
     try:
-        items = prepare(plan, manifest, read_local(manifest_path.parent), profile)
+        items = prepare(plan, json.loads(files["manifest.json"].read_text()), lambda name: files[name].read_bytes(), profile)
     except ApplyError as exc:
         die(str(exc))
     if not items:
-        die("every image of this creative is already live")
-    print(f"\n{'#':<3}  {'Campaign':<28}  {'Ad group':<28}  {'Asset':<16}  {'Size':>11}  Replacement")
-    print("─" * 120)
-    for index, item in enumerate(items, 1):
-        size = f"{item['info']['width']}x{item['info']['height']}"
-        print(f"{index:<3}  {item['campaign_name'][:28]:<28}  {item['ad_group_name'][:28]:<28}  "
-              f"{item['asset_id']:<16}  {size:>11}  {item['replacement_path']}")
-    print(json.dumps({"proposal": str(plan_path), "changes": len(items), "plan_hash": plan_hash(plan),
-                      "status": "Not live. After the user approves these exact changes, make them live with "
-                                "bob_make_live (google-ads, static-variants-apply)."}))
+        die("this creative has no ready image for an ad")
+    rows = [dict(item, size=f"{item['info']['width']}x{item['info']['height']}",
+                 picture=f"[{Path(item['replacement_path']).name}]({item['replacement_path']})") for item in items]
+    body = f"{len(items)} ad images are replaced.\n\n" + table(rows, {
+        "campaign_name": "Campaign", "ad_group_name": "Ad group", "asset_id": "Image now", "size": "Size",
+        "picture": "New image"})
+    hand_over("proposal", f"New images for {len(items)} ads", body, files=files, proposal=plan)
+    print(body)
 
 
 __all__ = [name for name in globals() if not name.startswith("__")]

@@ -132,9 +132,9 @@ Finalize with:
 ./bob suggest-static-banners --force --input <processed-image-period> --strategy-json <strategy-json>
 ```
 
-The final account artifacts are:
+The result is:
 
-- `wiki/{customer_id}/design/DESIGN_STRATEGY.md`: evidence, per-image observations, synthesis, hypotheses, confidence, and limitations.
-- `wiki/{customer_id}/design/DESIGN.md`: only the account-specific, generation-ready rules distilled from that strategy.
+- `DESIGN_STRATEGY.md`: evidence, per-image observations, synthesis, hypotheses, confidence, and limitations.
+- `DESIGN.md`: only the account-specific, generation-ready rules distilled from that strategy.
 
-Both links must appear in the account `Index.md`. Users may edit both documents in Artifacts; later generation consumes their latest saved text.
+Bob saves both to the wiki as one page. The command prints where its own copies are, for the creative plugin.

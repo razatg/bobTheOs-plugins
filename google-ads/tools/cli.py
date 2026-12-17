@@ -16,7 +16,7 @@ from .performance.compare import compare_weeks, compare_months, slice_campaigns
 from .performance.validation import validate_manual, check_config
 from .performance.creatives import slice_creatives
 from .performance.manifest import data_manifest
-from .bid_budget import (bid_budget_recommend, bid_budget_validate, bid_budget_propose, bid_budget_retrospective)
+from .bid_budget import (bid_budget_recommend, bid_budget_propose)
 from .static_banners import suggest_static_banners, suggest_static_variants, static_variants_propose
 from .creative_copy import suggest_creative_copy, creative_copy_propose
 
@@ -190,7 +190,6 @@ def build_parser() -> argparse.ArgumentParser:
     scc_parser = sub.add_parser("suggest-creative-copy",
         help="generate copy plan + compact agent prompt for LOW-action vs BEST text assets")
     scc_parser.add_argument("--min-impressions", type=float, help="minimum impressions (default: profile or 50000)")
-    scc_parser.add_argument("--output-dir", help="directory for plan + prompt files (default: wiki/action-items/)")
     scc_parser.add_argument("--batch-size", type=int, default=25,
         help="max assets per batch prompt file (default: 25)")
     scc_parser.set_defaults(func=suggest_creative_copy)
@@ -198,7 +197,7 @@ def build_parser() -> argparse.ArgumentParser:
     ssb_parser = sub.add_parser("suggest-static-banners",
         help="create the quarterly static banner design guide from BEST image assets")
     ssb_parser.add_argument("--input", help="explicit processed creative CSV (default: newest account creative slice)")
-    ssb_parser.add_argument("--customer", help="customer ID for selecting account-scoped wiki/data paths")
+    ssb_parser.add_argument("--customer", help="customer ID for selecting account-scoped data paths")
     ssb_parser.add_argument("--min-impressions", type=float, help="minimum impressions (default: profile or 50000)")
     ssb_parser.add_argument("--strategy-json", help="structured JSON returned by the static-banner-strategist subagent")
     ssb_parser.add_argument("--force", action="store_true", help="regenerate even if the static-banner strategy guide is younger than 90 days")
@@ -209,7 +208,7 @@ def build_parser() -> argparse.ArgumentParser:
     ssv_parser = sub.add_parser("suggest-static-variants",
         help="prepare LOW, campaign, or named static images for source-guided variants")
     ssv_parser.add_argument("--input", help="explicit processed creative CSV (default: newest account creative slice)")
-    ssv_parser.add_argument("--customer", help="customer ID for selecting account-scoped wiki/data paths")
+    ssv_parser.add_argument("--customer", help="customer ID for selecting account-scoped data paths")
     ssv_parser.add_argument("--min-impressions", type=float, help="minimum impressions (default: profile or 50000)")
     ssv_parser.add_argument("--selection", choices=["low", "campaign", "assets"], default="low",
                             help="source selection; campaign and assets use the unfiltered image inventory")
@@ -218,44 +217,35 @@ def build_parser() -> argparse.ArgumentParser:
     ssv_parser.set_defaults(func=suggest_static_variants)
 
     svp_parser = sub.add_parser("static-variants-propose",
-        help="the proposal to put a creative's ready images into its ads: checked offline, with its approval hash")
+        help="the proposal to put a creative's ready images into its ads: checked offline")
     svp_parser.add_argument("--creative", required=True, help="creative.json of a creative made from this account's image set")
     svp_parser.set_defaults(func=static_variants_propose)
 
     copy_propose_parser = sub.add_parser('creative-copy-propose', help='save final creative choices without Ads writes')
-    copy_propose_parser.add_argument('--plan', required=True)
-    copy_propose_parser.add_argument('--changes-json', required=True)
-    copy_propose_parser.add_argument('--output', required=True)
+    copy_propose_parser.add_argument('--changes', required=True, help='the chosen replacements: JSON, or a JSON file')
+    copy_propose_parser.add_argument('--plan', help='the candidates they were chosen from (default: the newest)')
     copy_propose_parser.set_defaults(func=creative_copy_propose)
 
     bb_rec_parser = sub.add_parser("bid-budget-recommend", help="generate bid/budget recommendations from weekly trend")
     bb_rec_parser.add_argument("--trend", help="explicit campaign-trend CSV (must match the selected account's exact current W0 window)")
     bb_rec_parser.add_argument("--bid-budget", help="explicit bid_budget_inputs raw CSV (default: newest for the selected account)")
     bb_rec_parser.add_argument("--output", help="write recommendation CSV to this path")
-    bb_rec_parser.add_argument("--yaml-output", help="write mutation plan YAML to this path")
     bb_rec_parser.add_argument("--goal", choices=["installs", "in_app_conversions"], help="override primary goal from profile")
     bb_rec_parser.add_argument("--cac-ceiling", help="skip campaigns with CPA above this value (default: profile.cac_ceiling or 200)")
     bb_rec_parser.add_argument("--change-pct", help="bid/budget change magnitude in %% (default: profile.bid_budget_change_pct or 10, capped at 20)")
     bb_rec_parser.add_argument("--dry-run", action="store_true", help="print recommendation table without writing files")
     bb_rec_parser.set_defaults(func=bid_budget_recommend)
 
-    bb_validate_parser = sub.add_parser("bid-budget-validate", help="offline draft check and approval hash; no Google Ads requests")
-    bb_validate_parser.add_argument("--plan", required=True)
-    bb_validate_parser.set_defaults(func=bid_budget_validate)
-    bb_propose_parser = sub.add_parser('bid-budget-propose', help='save an evidence-backed departure from a baseline; no Ads writes')
-    bb_propose_parser.add_argument('--plan', required=True)
-    bb_propose_parser.add_argument('--changes-json', required=True)
-    bb_propose_parser.add_argument('--output', required=True)
+    bb_propose_parser = sub.add_parser('bid-budget-propose', help='save bid and budget changes to approve; no Ads writes')
+    bb_propose_parser.add_argument('--changes', required=True,
+                                   help='the new values: a CSV or JSON file, or JSON, with campaign_id, target_cpa and/or daily_budget')
+    bb_propose_parser.add_argument('--rationale', default='', help='why, for changes that carry no rationale of their own')
     bb_propose_parser.set_defaults(func=bid_budget_propose)
-
-    bb_retro_parser = sub.add_parser("bid-budget-retrospective", help="evaluate whether applied bid/budget changes are working")
-    bb_retro_parser.add_argument("--plan", required=True, help="path to applied bid-budget YAML plan")
-    bb_retro_parser.set_defaults(func=bid_budget_retrospective)
 
     return parser
 
 
-OUTPUT_OPTIONS = ("output", "output_account", "output_network", "output_prefix", "yaml_output", "output_dir")
+OUTPUT_OPTIONS = ("output", "output_account", "output_network", "output_prefix")
 
 
 def main(argv: list[str] | None = None) -> int:

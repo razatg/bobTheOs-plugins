@@ -85,7 +85,7 @@ def check(folder: Path) -> Report:
         suggestion = re.sub(r"[^a-z0-9]+", "-", folder.name.lower()).strip("-")
         r.x(f"folder name '{folder.name}': lowercase letters, digits and dashes only, e.g. '{suggestion}'")
     if not pkg_text:
-        r.x("no package.yaml: write it from Bob's contract (contract/ver_1.2.md), starting from contract/template")
+        r.x("no package.yaml: write it from Bob's contract (contract/ver_1.3.md), starting from contract/template")
     elif name != folder.name:
         r.x(f"package.yaml name '{name}' must equal the folder's name '{folder.name}'")
 

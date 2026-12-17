@@ -47,6 +47,11 @@ def eligibility(installs: float, cpa: float, last_change: dt.date | None, *,
     return volume_ok, cac_ok, cooldown_ok
 
 
+def changed_fields(change: dict) -> list[str]:
+    """What a change sets: the fields it has a new value for."""
+    return [field for field in ("target_cpa", "daily_budget") if change.get(f"proposed_{field}")]
+
+
 def _change_verdict(change: dict, state: CampaignState | None, profile: dict,
                     on_date: dt.date) -> Verdict:
     cid = str(change.get("campaign_id", ""))
@@ -55,10 +60,8 @@ def _change_verdict(change: dict, state: CampaignState | None, profile: dict,
     if state is None:
         return Verdict(cid, False, ("campaign absent from selected-account live state",))
     reasons: list[str] = []
-    action = change.get("action")
-    actions = {"increase_bid", "decrease_bid", "increase_bid_and_budget", "decrease_bid_and_budget"}
-    if action not in actions:
-        return Verdict(cid, False, ("unsupported action",))
+    if not changed_fields(change):
+        return Verdict(cid, False, ("no new bid or budget",))
     if not state.enabled:
         reasons.append("campaign is not enabled")
     ceiling = float(profile.get("cac_ceiling", 200))
@@ -75,10 +78,9 @@ def _change_verdict(change: dict, state: CampaignState | None, profile: dict,
         warnings.append("change is sooner than the preferred waiting period")
     cap = float(profile.get("bid_budget_change_pct", 10))
     for field, current in (("target_cpa", state.target_cpa), ("daily_budget", state.daily_budget)):
-        proposed = change.get(f"proposed_{field}")
-        needed = field == "target_cpa" or "budget" in action
-        if not needed:
+        if field not in changed_fields(change):
             continue
+        proposed, saved = change[f"proposed_{field}"], change.get(f"current_{field}")
         error = step_error(proposed, current, cap)
         if error:
             reasons.append(f"{field}: {error}")
@@ -87,11 +89,9 @@ def _change_verdict(change: dict, state: CampaignState | None, profile: dict,
             warnings.append(f"{field}: change exceeds the usual adjustment")
         if field == "daily_budget" and str(change.get("campaign_budget_id", "")) != state.budget_id:
             reasons.append("budget identity changed")
-        direction = float(proposed) - current
-        if ("increase" in action and direction < 0) or ("decrease" in action and direction > 0):
-            reasons.append(f"{field}: direction contradicts action; saved={change.get('current_' + field, 'unavailable')}, proposed={proposed}, live={current}")
-    if warnings and not (change.get('rationale') and change.get('forecast')):
-        reasons.append("departure requires rationale (evidence, trade-off and risk) and forecast (expected outcome and review window)")
+        if saved and (float(proposed) - float(saved)) * (float(proposed) - current) < 0:   # up would now be down
+            reasons.append(f"{field}: the live value moved past the approved one; saved={saved}, proposed={proposed}, "
+                           f"live={current}")
     return Verdict(cid, not reasons, tuple(reasons), tuple(warnings))
 
 
@@ -114,7 +114,7 @@ def validate_plan(plan: dict, profile: dict, live: dict[str, CampaignState], *,
     ids = [str(c.get("campaign_id", "")) for c in changes]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate campaign actions")
-    budgets = [str(c.get("campaign_budget_id", "")) for c in changes if "budget" in str(c.get("action", ""))]
+    budgets = [str(c.get("campaign_budget_id", "")) for c in changes if "daily_budget" in changed_fields(c)]
     if len(budgets) != len(set(budgets)):
         raise ValueError("a shared budget cannot be changed twice in one proposal")
     excluded = set(profile.get('goals', {}).get('excluded_entities', []))
@@ -122,7 +122,7 @@ def validate_plan(plan: dict, profile: dict, live: dict[str, CampaignState], *,
     verdicts = []
     for change in changes:
         verdict = _change_verdict(change, live.get(str(change.get('campaign_id', ''))), profile, on_date)
-        if 'budget' in str(change.get('action', '')) and str(change.get('campaign_budget_id', '')) in excluded_budgets:
+        if 'daily_budget' in changed_fields(change) and str(change.get('campaign_budget_id', '')) in excluded_budgets:
             verdict = Verdict(verdict.campaign_id, False,
                               verdict.reasons + ('budget change would affect an excluded campaign',), verdict.warnings)
         verdicts.append(verdict)

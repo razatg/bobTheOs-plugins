@@ -1,23 +1,13 @@
 """Bid and budget changes go live campaign by campaign: a held or failed campaign never blocks the others,\nand a retry never resends a field that is live."""
-import argparse
-import contextlib
-import csv
 import datetime as dt
-import io
-import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
 
-import yaml
-
 from google_ads.apply import bid_budget
 from google_ads.apply.guards import CampaignState
-from google_ads.tools.bid_budget import bid_budget_validate
-from google_ads.tools.bid_budget.guards import plan_hash
 from tests.test_google_apply import Reports
 from tests import test_core
 
@@ -29,17 +19,11 @@ class PartialBidApplyTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.account = '1234567890'
-        self.wiki = self.root / 'wiki' / self.account
-        self.wiki.mkdir(parents=True)
-        self.path = self.wiki / 'T3.yaml'
         self.plan = {'customer_id': self.account, 'applied': False, 'changes': [
             {'campaign_id': str(cid), 'campaign_name': f'Campaign {cid}',
-             'action': 'increase_bid_and_budget' if cid < 3 else 'increase_bid',
              'current_target_cpa': 100, 'proposed_target_cpa': 110,
              'campaign_budget_id': str(cid), 'proposed_daily_budget': 1100 if cid < 3 else None}
             for cid in range(1, 4)]}
-        self.path.write_text(yaml.safe_dump(self.plan))
-        self.approved_hash = plan_hash(self.plan)
         self.live = {str(cid): CampaignState(str(cid), True, 200 if cid == 2 else 100,
                     1000, None, None, None, str(cid)) for cid in range(1, 4)}
         self.reject_third = True
@@ -106,6 +90,14 @@ class PartialBidApplyTests(unittest.TestCase):
         self.assertEqual({r['status'] for r in retried}, {'ok'})
         self.assertEqual(len(retried), 5)
 
+    def test_a_budget_only_change_goes_live_without_touching_the_bid(self):
+        self.plan['changes'] = [{'campaign_id': '1', 'campaign_name': 'Campaign 1', 'campaign_budget_id': '1',
+                                 'current_daily_budget': 1000, 'proposed_daily_budget': 2500}]
+        receipts, complete, _, _ = self.apply()
+        self.assertTrue(complete)
+        self.assertEqual([(r['field'], r['status']) for r in receipts], [('daily_budget', 'ok')])
+        self.bids.assert_not_called()
+
     def test_all_campaigns_held_sends_no_mutation(self):
         self.live = {}
         receipts, complete, _, _ = self.apply()
@@ -146,18 +138,6 @@ class PartialBidApplyTests(unittest.TestCase):
         results = bid_budget._mutate_checkpointed(lost, '123', [('Campaign', '1', 'target_cpa', 110, operation)],
                                                   prior, report, self.client)
         self.assertEqual([r['status'] for r in results], ['ok', 'not_sent', 'pending'])
-
-    def test_offline_check_creates_review_without_changing_proposal_or_hash(self):
-        before = self.path.read_bytes()
-        output = io.StringIO()
-        with patch('google_ads.tools.bid_budget.load_profile', return_value={'google_ads_customer_id': self.account}), \
-             patch('google_ads.tools.bid_budget.account_wiki_dir', return_value=self.wiki), contextlib.redirect_stdout(output):
-            bid_budget_validate(argparse.Namespace(plan=str(self.path)))
-        result = json.loads(output.getvalue())
-        self.assertEqual(self.path.read_bytes(), before)
-        self.assertEqual(result['plan_hash'], self.approved_hash)
-        self.assertFalse(result['live_checked'])
-        self.assertTrue(Path(result['review']).is_file())
 
     def test_native_google_partial_failure_response_maps_to_exact_receipts(self):
         from google.ads.googleads.client import GoogleAdsClient
