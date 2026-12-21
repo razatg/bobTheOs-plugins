@@ -1,0 +1,183 @@
+name: google-ads-dist
+version: 1                 # this plugin's release; each release has a CHANGELOG.md entry
+contract: ver_1.3
+owner: engineering
+use_when: >-
+  Google Ads app-campaign performance, any question about it: period comparisons, why a number moved, campaign
+  segments, networks, creatives, change history, and changes to bids, budgets, ad text and ad images. The agent
+  pulls the data and writes a short script on it with the plugin's library; changes go live after approval.
+writes: bid-budget, ad-text, ad-images
+sign_in:                   # each user's own Google sign-in (kernel.identity.sign_in); runs get their own
+  oauth2:
+    authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+    token_url: https://oauth2.googleapis.com/token
+    scopes: [https://www.googleapis.com/auth/adwords]
+    params: {access_type: offline, prompt: consent}   # a refresh token, every time
+  app:                       # Bob's Google app, entered once by the Admin
+    client_id: OAuth client ID
+    client_secret: {label: OAuth client secret, secret: true}
+    developer_token: {label: Google Ads developer token, secret: true}
+resource_id:                 # each account's own id, checked when the Admin adds it
+  label: Google Ads customer ID (10 digits, no dashes)
+  pattern: "[0-9]{10}"
+client_settings:             # once per client, on the client's PLUGINS tab
+  mcc_id:
+    label: Manager account (MCC) ID, if the accounts sit under one
+    type: text
+    pattern: "[0-9][0-9-]{8,11}"
+    default: ""
+  mcc_name:
+    label: Manager account name
+    type: text
+    default: ""
+resource_settings:           # per Google Ads account, on the client's PLUGINS tab
+  primary_goal:
+    label: Primary goal
+    choices: [in_app_conversions, installs]
+    default: in_app_conversions
+  currency:
+    label: Currency (3 letters, e.g. INR)
+    type: text
+    pattern: "[A-Za-z]{3}"
+    default: ""
+  creative_lookback_days:
+    label: Creative lookback days
+    type: number
+    min: 1
+    max: 30
+    default: 15
+  creative_min_impressions:
+    label: Creative minimum impressions
+    type: number
+    min: 0
+    default: 50000
+  cac_ceiling:
+    label: CAC ceiling
+    type: number
+    min: 0
+    default: 200.0
+  bid_budget_change_pct:
+    label: Usual bid or budget change %
+    type: number
+    min: 0
+    default: 10.0
+  bid_budget_cooldown_days:
+    label: Days to wait between changes
+    type: number
+    min: 0
+    default: 14
+network: [googleads.googleapis.com, oauth2.googleapis.com, tpc.googlesyndication.com]   # the last: ad images
+ledger:                      # the type of a post whose turn ran the command
+  bid-budget-propose: proposal
+  ad-text-propose: proposal
+  ad-images-propose: proposal
+timeout: 1800
+python: pyproject.toml       # garf-executors, garf-google-ads, google-ads, pandas, pinned
+test: python -m unittest discover -s tests -t .
+proposals: [bid-budget, ad-text, ad-images]
+produces: [analysis, proposal, image-set]
+inputs: []
+accepts: [creative]         # a creative's ready images, for ad-images-propose
+commands:                    # each: what it runs, what it does, the --options it takes
+  fetch:
+    run: python run.py fetch
+    needs: network
+    about: Pull Google Ads data for the account with your own sign-in. A daily query in pieces of 7 days; a whole-period
+      query for exactly the dates given. A window already pulled is skipped unless --again
+    args:
+      query:
+        type: text
+        about: the dataset's name (a file in tools/gads/queries/, without .sql); or use --all
+      from:
+        type: text
+        about: first day, YYYY-MM-DD
+      to:
+        type: text
+        about: last day, YYYY-MM-DD (yesterday when left out)
+      days:
+        type: number
+        about: the last N days, instead of --from
+      all:
+        type: flag
+        about: what most questions need - the last 28 days of campaign, network and conversion-action data, today's
+          bids and budgets, and 14 days of change history
+      again:
+        type: flag
+        about: pull a window again even if it was pulled before
+  check-config:
+    run: python run.py check-config
+    about: Is this account ready - its settings, your sign-in and what is pulled - without printing any key
+  script:
+    run: python run.py script
+    about: Run a Python script written for this question on the pulled data, with the gads library. Shows the tables
+      it hands to gads.output only after they pass the checks (totals add up, ratios recomputed, data read through
+      gads.load); otherwise says what failed
+    args:
+      file:
+        type: text
+        about: the script, a .py file written in this conversation
+        required: true
+  bid-budget-propose:
+    run: python run.py bid-budget-propose
+    about: Save bid and budget changes as a proposal to approve. It fills in campaign names and current values from
+      today's pull, leaves out rows that change nothing, checks them, and changes nothing in Google Ads
+    args:
+      changes:
+        type: text
+        about: 'the new values: a CSV or JSON file, or JSON. Each row: campaign_id (or exact campaign_name), target_cpa
+          and/or daily_budget, and optionally rationale'
+        required: true
+      rationale:
+        type: text
+        about: why, for changes that carry no rationale of their own
+  bid-budget-apply:
+    run: python -m apply bid-budget
+    about: Make an approved bid and budget proposal live; runs only through bob_make_live
+  ad-text-propose:
+    run: python run.py ad-text-propose
+    about: Save headline and description edits as a proposal to approve. Each edit adds, replaces or takes out one
+      text of one ad. It fills in each ad from today's creative_text_inventory pull and checks Google's limits
+      (headlines 30 characters, descriptions 90, 1-5 of each per ad, none twice) and the account's protected names
+      and excluded campaigns; one failing edit saves nothing. Changes nothing in Google Ads
+    args:
+      changes:
+        type: text
+        about: 'the edits: a CSV or JSON file, or JSON. Each row: ad_id, field_type (HEADLINE or DESCRIPTION),
+          old_text, new_text (old_text empty: add; new_text empty: take out; both: replace), optionally rationale'
+        required: true
+      rationale:
+        type: text
+        about: why, for edits that carry no rationale of their own
+  ad-text-apply:
+    run: python -m apply ad-text
+    about: Make an approved ad text proposal live; runs only through bob_make_live
+  image-set:
+    run: python run.py image-set
+    needs: network
+    about: Download chosen image assets from Google as an image set, for a plugin that makes images (such as
+      Creative Studio). Each image keeps its asset id, so what is made from it can take its place in the ads
+    args:
+      assets:
+        type: text
+        about: the image asset ids, separated by commas, from today's creative_image_inventory pull
+        required: true
+  ad-images-propose:
+    run: python run.py ad-images-propose
+    about: Save image edits as a proposal to approve. Each edit adds, replaces or takes out one image of one ad; new
+      images come from a creative file. Without --changes, each ready image of the creative replaces the images it
+      was made from in every ad that has them today. Checks PNG or JPEG up to 5 MB, at most 20 images per ad, none
+      twice, and excluded campaigns; one failing edit saves nothing. Changes nothing in Google Ads
+    args:
+      images:
+        type: text
+        about: a creative file (Bob's handover format) with the new images
+      changes:
+        type: text
+        about: 'the edits: a CSV or JSON file, or JSON. Each row: ad_id, old_asset_id, new_image (a file of the
+          creative), optionally rationale (old_asset_id empty: add; new_image empty: take out; both: replace)'
+      rationale:
+        type: text
+        about: why, for edits that carry no rationale of their own
+  ad-images-apply:
+    run: python -m apply ad-images
+    about: Make an approved ad images proposal live; runs only through bob_make_live
