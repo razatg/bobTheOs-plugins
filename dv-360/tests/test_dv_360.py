@@ -352,6 +352,57 @@ class Scripts(Case):
         self.assertIn("| Example LI 2 | 2026-12-08 | 9 | 158 | 21 | 1 |", text)
 
 
+class Names(Case):
+    """The question that went wrong: "has Mumbai or Kochi a pacing issue?", with cities inside underscored names."""
+
+    def setUp(self):
+        super().setUp()
+        google = FakeGoogle(files={"delivery": fixture("delivery.csv").replace("Example IO A", "Ex_IO_Mumbai_Video")
+                                   .replace("Example IO B", "Ex_IO_KOCHI-Bumper")})
+        orders = google.insertion_orders("555")
+        for item, name in zip(orders, ("Ex_IO_Mumbai_Video", "Ex_IO_KOCHI-Bumper", "Ex_IO_Mumbai_Old")):
+            item["displayName"] = name
+        google.insertion_orders = lambda advertiser: orders
+        self.fetch(google, "delivery_daily")
+        self.fetch(google, "budgets")
+
+    def test_pacing_of_cities_inside_underscored_names(self):
+        code, text = self.script("""
+            table = named(pacing(periods.last_week()), "mumbai", "Kochi")
+            output(table[["matched", "insertion_order", "status", "expected", "actual"]], "Cities", part=True)
+        """)
+        self.assertEqual(code, 0, text)
+        for row in ("| Kochi | Ex_IO_KOCHI-Bumper | active | 1,000 | 9,000 |",
+                    "| mumbai | Ex_IO_Mumbai_Video | active | 7,000 | 4,000 |",
+                    "| mumbai | Ex_IO_Mumbai_Old | paused | 7,000 | 0 |",
+                    "Names with 'mumbai': Ex_IO_Mumbai_Old; Ex_IO_Mumbai_Video."):
+            self.assertIn(row, text)
+
+    def test_finding_nothing_stops_with_close_spellings(self):
+        for asked, said in (("Mumbay", "Close words in the names: mumbai"), ("Zzz", "Some of the names: Ex")):
+            code, text = self.script(f'output(named(latest("budgets"), "Kochi", "{asked}"), "Budgets")')
+            self.assertEqual(code, 1)
+            self.assertIn(said, text)
+            self.assertIn("don't report it as no budget", text)
+        self.assertIn("needs the text", self.script('named(latest("budgets"))')[1])
+        self.assertIn("has no names", self.script('named(inventory(), "Kochi")')[1])
+
+    def test_separators_are_alike_and_a_row_with_both_counts_once(self):
+        code, text = self.script("""
+            found = named(latest("budgets"), "io kochi", "bumper")
+            print(len(found), set(found["matched"]))
+        """)
+        self.assertIn("1 {'io kochi + bumper'}", text)
+
+    def test_an_empty_table_says_to_check_the_filter(self):
+        code, text = self.script("""
+            table = latest("budgets")
+            output(table[table["insertion_order"].str.contains(r"\\bMumbai\\b")], "Budgets", part=True)
+        """)
+        self.assertEqual(code, 0, text)
+        self.assertIn("filter may have matched nothing", text)
+
+
 class Budgets(Case):
     def pacing(self, level):
         google = FakeGoogle()

@@ -18,7 +18,7 @@ same report.
 ## The library
 
 ```python
-from dv360 import load, latest, inventory, totals, add_ratios, divide, pacing, every_hour, periods, output
+from dv360 import load, latest, inventory, totals, add_ratios, divide, named, pacing, every_hour, periods, output
 
 week = load("delivery_daily", periods.last_week())      # a DataFrame, every day once
 by_campaign = totals(week, by=["campaign_id", "campaign"])   # sums, then ctr_percent, cpm, cpc, cost_per_conversion
@@ -33,8 +33,16 @@ output(pacing(periods.month_to_date()), "Budgets")      # expected against actua
 - **Comparisons:** merge two `totals` tables with `suffixes=("", "_before")`; `add_ratios(table, suffix="_before")`
   works out a suffixed set. Name changes `..._change` or `..._change_percent`.
 - **Names repeat:** group by the id and the name together.
+- **A name the person says** (a city, a product): `named(table, "Mumbai", "Kochi")` keeps the rows with it anywhere
+  in a campaign, insertion order or line item name, and adds `matched` to group by. Don't write your own name search:
+  names are joined by underscores, where a whole-word one finds nothing. It lists what it matched: read that, and leave
+  out what isn't meant.
+- **Finding nothing is about the search**, never "no budget" or "no spend". Try another spelling or look at the whole
+  table first.
+- **A follow-up with other dates or names:** run the script again for them. Don't repeat a number or a "not found" from
+  an earlier answer.
 - **`pacing(period, level)`**: level is `campaign`, `insertion_order` or `line_item`. Needs `delivery_daily` for the
-  period and `budgets` from today.
+  period and `budgets` from today. For one city or product: `named(pacing(period), "Mumbai")`.
 - **`every_hour(frame, period)`** puts the hours with no ads back into `youtube_hourly`, as 0. Use it before you look for
   a stop.
 - **Read data only with `load`, `latest` and `inventory`.** Opening the pulled files yourself is refused.
@@ -65,10 +73,11 @@ campaign: match `line_item_id` to `delivery_daily` for that.
    DV360 screen (the insertion order's Impressions lost chart, then Explore). Beside that, give the clues the data holds
    (`examples/youtube_hours.py`, `references/methods.md`), and call them clues.
 
-## Examples (in `examples/`, each checked by the plugin's tests)
+## Examples (in `examples/` beside this file, each checked by the plugin's tests)
 
 - `compare_weeks.py`: last week against the week before, by campaign, with what moved spend.
 - `budget_pacing.py`: this month's budgets against actual, and what is most behind or ahead.
+- `pacing_by_name.py`: is Mumbai behind its budget? What runs now, apart from paused and ended budgets.
 - `youtube_hours.py`: when in the day YouTube ads run, whether the budget runs out early, and what stopped.
 - `impression_loss.py`: lost impressions by reason, for real-time bidding line items.
 

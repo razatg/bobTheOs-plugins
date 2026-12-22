@@ -1,5 +1,5 @@
 name: dv-360
-version: 3                      # this plugin's release; each release has a CHANGELOG.md entry
+version: 4                      # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.3
 owner: engineering
 use_when: >-

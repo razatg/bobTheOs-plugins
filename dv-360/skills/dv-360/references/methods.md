@@ -8,7 +8,9 @@ These are ways to look, not rules. Say what the data shows, and call anything be
   `asap` is meant to spend early.
 - **Difference** is actual - expected: negative is underspent. Give the underspent and the overspent sums separately; one
   can hide the other in a total.
-- A paused insertion order still has an expected spend: its status often explains the gap.
+- A paused insertion order still has an expected spend: its status often explains the gap. Asked whether a city or
+  product is behind, judge what runs now (active, its dates not over) and name the paused budgets beside it: a new
+  insertion order may have replaced them. Ask when that changes the answer.
 - Line items often have no budget of their own. Judge those by insertion order, and don't add line item budgets up to an
   insertion order's.
 - Don't add up rows whose `unit` differs (a currency and impressions).

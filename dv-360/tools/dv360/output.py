@@ -46,12 +46,17 @@ class Shown:
 
 LOADED: list[Loaded] = []
 SHOWN: list[Shown] = []
+NAMED: dict[str, list[str]] = {}          # what named() looked for: the names it matched
 
 
 def note_load(dataset: str, period, pulled_at, frame) -> None:
     currencies = sorted(set(frame["currency"])) if "currency" in frame.columns else []
     LOADED.append(Loaded(dataset, str(period), pulled_at, "/".join(currencies),
                          {column: float(frame[column].sum()) for column in ADDITIVE if column in frame.columns}))
+
+
+def note_names(text: str, names: list[str]) -> None:
+    NAMED[text] = sorted({*NAMED.get(text, []), *names})
 
 
 def output(table, title: str, part: bool = False) -> None:

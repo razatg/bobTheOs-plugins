@@ -2,6 +2,15 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 4
+
+- Fixed: asked about a city's pacing, the agent could answer "no budget" when there was one. Its own search looked for
+  the city as a whole word, and names joined by underscores have none. The new `named(table, "Mumbai", "Kochi")` finds
+  the text anywhere in a name, lists the names it matched, and stops with close spellings when it finds none.
+- New example, `pacing_by_name.py`: what runs now against its budget, with paused and ended budgets apart.
+- A table with no rows says to check the filter. A follow-up about other names or dates is worked out again.
+- Commands, datasets, the key and the saved DV360 queries stay as they are.
+
 ## 3
 
 - Follows Bob's plugin template (contract 1.3): the plugin pulls data and the agent writes a short script on it.
