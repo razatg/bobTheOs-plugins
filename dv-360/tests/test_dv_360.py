@@ -1,25 +1,34 @@
-"""The plugin's own test: no key, no network, made-up data only."""
+"""The plugin's own test: no key, no network, made-up data only. The skill's example scripts run in it too."""
 
 import contextlib
 import datetime as dt
 import io
 import json
 import os
+import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from googleapiclient.http import HttpMockSequence
 
-import run
-from tools import budget
-from tools.client import Dv360Error, Google, load_key
-from tools.helpers.periods import PeriodError, windows
-from tools.queries import DELIVERY, LOSS, Queries, parse
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "tools"))
 
-FIXTURES = Path(__file__).with_name("fixtures")
-WEEK = (dt.date(2026, 12, 7), dt.date(2026, 12, 13))
+import cli
+from commands.client import Dv360Error, Google, load_key
+from commands.queries import Queries, parse
+from dv360 import budgets, periods
+from dv360.datasets import REPORTS
+from dv360.periods import between
+
+FIXTURES = HERE / "fixtures"
+EXAMPLES = HERE.parent / "skills" / "dv-360" / "examples"
+WEEK = between("2026-12-07", "2026-12-13")
+DELIVERY, LOSS = REPORTS["delivery_daily"], REPORTS["impression_loss_period"]
+NO_ROWS = "No data returned by the reporting service.\n"
 
 
 def fixture(name: str) -> str:
@@ -103,7 +112,8 @@ class FakeGoogle:
         return [{**base, "lineItemId": "1001", "displayName": "Example LI 1", "budget": {
                     "budgetAllocationType": kind + "FIXED", "budgetUnit": "BUDGET_UNIT_IMPRESSIONS",
                     "maxAmount": "40000"}},
-                {**base, "lineItemId": "1002", "displayName": "Example LI 2", "budget": {
+                {**base, "lineItemId": "1002", "displayName": "Example LI 2",
+                 "lineItemType": "LINE_ITEM_TYPE_YOUTUBE_AND_PARTNERS_REACH", "budget": {
                     "budgetAllocationType": kind + "UNLIMITED", "budgetUnit": "BUDGET_UNIT_CURRENCY"}}]
 
 
@@ -111,57 +121,60 @@ class Case(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
-        env = mock.patch.dict(os.environ, {"BOB_DATA_DIR": folder.name, "BOB_RESOURCE_ID": "555",
+        self.folder = Path(folder.name).resolve()
+        env = mock.patch.dict(os.environ, {"BOB_DATA_DIR": str(self.folder), "BOB_RESOURCE_ID": "555",
                                            "BOB_TODAY": "2026-12-15", "DV360_SERVICE_ACCOUNT": ""})
         env.start()
         self.addCleanup(env.stop)
 
-    def ask(self, google, *argv):
+    def run_command(self, google, *argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = run.main(list(argv), google=google, sleep=lambda seconds: None)
+            code = cli.main(list(argv), google=google, sleep=lambda seconds: None)
         return code, out.getvalue() + err.getvalue()
+
+    def fetch(self, google, query, period=WEEK, *more):
+        return self.run_command(google, "fetch", "--query", query, "--from", str(period.start), "--to",
+                                str(period.end), *more)
+
+    def script(self, body):
+        file = self.folder / "question.py"
+        file.write_text("from dv360 import *\n" + textwrap.dedent(body))
+        return self.run_command(None, "script", "--file", str(file))
 
     def queries(self, google, advertiser="555", **more):
         return Queries(google, advertiser, self.folder / advertiser, sleep=lambda seconds: None, **more)
 
 
 class SavedQueries(Case):
-    def test_one_query_serves_every_period_and_the_same_day_reuses_the_file(self):
+    def test_one_query_serves_every_period_with_the_exact_dates(self):
         google = FakeGoogle()
-        self.ask(google, "report", "--period", "last week", "--vs", "previous")
-        self.ask(google, "report", "--period", "mtd")
-        self.assertEqual((len(google.created), len(google.runs)), (1, 4))
-        self.ask(google, "report", "--period", "last week")
-        self.assertEqual(len(google.runs), 4)
-        with mock.patch.dict(os.environ, {"BOB_TODAY": "2026-12-16"}):
-            self.ask(google, "report", "--period", "last week")
-        self.assertEqual((len(google.created), len(google.runs)), (1, 5))
+        self.queries(google).fetch(DELIVERY, WEEK)
+        self.queries(google).fetch(DELIVERY, WEEK.before())
+        self.assertEqual((len(google.created), len(google.runs)), (1, 2))
+        self.assertEqual(google.runs[0][1], {"range": "CUSTOM_DATES",
+                         "customStartDate": {"year": 2026, "month": 12, "day": 7},
+                         "customEndDate": {"year": 2026, "month": 12, "day": 13}})
+
+    def test_the_queries_of_version_2_are_still_the_same_ones(self):
+        self.assertEqual([DELIVERY.title("555", "STANDARD"), LOSS.title("555", "STANDARD")], [
+            "bob-dv360 | 555 | delivery | 1f20d82f79", "bob-dv360 | 555 | impression-loss | 9d3312c87d"])
 
     def test_another_advertiser_never_gets_this_ones_query(self):
         google = FakeGoogle()
         for advertiser in ("555", "777"):
-            self.queries(google, advertiser).fetch(DELIVERY, [WEEK])
+            self.queries(google, advertiser).fetch(DELIVERY, WEEK)
         self.assertEqual([b["params"]["filters"][0]["value"] for b in google.created], ["555", "777"])
 
     def test_a_lost_note_is_found_again_by_title_and_a_deleted_query_is_made_again(self):
         google = FakeGoogle()
-        self.queries(google).fetch(DELIVERY, [WEEK])
+        self.queries(google).fetch(DELIVERY, WEEK)
         (self.folder / "555" / "queries.json").unlink()
-        other = (dt.date(2026, 12, 1), dt.date(2026, 12, 2))
-        self.queries(google).fetch(DELIVERY, [other])
+        self.queries(google).fetch(DELIVERY, WEEK)
         self.assertEqual(len(google.created), 1)
         google.saved.clear()
-        self.queries(google).fetch(DELIVERY, [(other[0], other[0])])
+        self.queries(google).fetch(DELIVERY, WEEK)
         self.assertEqual(len(google.created), 2)
-
-    def test_dates_are_sent_exactly(self):
-        google = FakeGoogle()
-        self.ask(google, "report", "--period", "last week")
-        self.assertEqual(google.runs[0][1], {"range": "CUSTOM_DATES",
-                         "customStartDate": {"year": 2026, "month": 12, "day": 7},
-                         "customEndDate": {"year": 2026, "month": 12, "day": 13}})
 
     def test_a_slow_report_is_picked_up_not_started_again(self):
         google, now = FakeGoogle(looks=100), [0.0]
@@ -170,19 +183,19 @@ class SavedQueries(Case):
             now[0] += 400
             return now[0]
         with self.assertRaisesRegex(Dv360Error, "still making the report"):
-            self.queries(google, clock=clock).fetch(DELIVERY, [WEEK])
+            self.queries(google, clock=clock).fetch(DELIVERY, WEEK)
         google.looks = 1
-        self.assertEqual(len(self.queries(google).fetch(DELIVERY, [WEEK])[0].rows), 4)
+        self.assertEqual(len(self.queries(google).fetch(DELIVERY, WEEK).rows), 4)
         self.assertEqual(len(google.runs), 1)
 
     def test_impression_loss_tries_the_next_report_type_and_remembers_it(self):
         google = FakeGoogle(refuse=("STANDARD",))
-        self.assertEqual(self.queries(google).fetch(LOSS, [WEEK])[0].type, "INVENTORY_AVAILABILITY")
-        google.refuse = ()
-        self.queries(google).fetch(LOSS, [(WEEK[0], WEEK[0])])
+        for _ in range(2):
+            self.assertEqual(len(self.queries(google).fetch(LOSS, WEEK).rows), 3)
+            google.refuse = ()
         self.assertEqual([b["params"]["type"] for b in google.created], ["INVENTORY_AVAILABILITY"])
         with self.assertRaisesRegex(Dv360Error, "STANDARD: .*INVENTORY_AVAILABILITY: "):
-            self.queries(FakeGoogle(refuse=LOSS.types), "888").fetch(LOSS, [WEEK])
+            self.queries(FakeGoogle(refuse=LOSS.types), "888").fetch(LOSS, WEEK)
 
 
 class Files(unittest.TestCase):
@@ -190,92 +203,66 @@ class Files(unittest.TestCase):
         rows, total = parse(fixture("delivery.csv"), DELIVERY)
         self.assertEqual((len(rows), rows[0]["impressions"], rows[0]["date"]), (4, 10000.0, "2026-12-07"))
         self.assertEqual(total["spend"], 13050.0)
+        rows, total = parse(fixture("youtube-hourly.csv"), REPORTS["youtube_hourly"])
+        self.assertEqual((rows[0]["hour"], total["impressions"]), (0, sum(r["impressions"] for r in rows)))
 
     def test_no_data_and_unknown_headings(self):
         head = fixture("delivery.csv").splitlines()[0]
-        self.assertEqual(parse(head + "\nNo data returned by the reporting service.\n", DELIVERY), ([], None))
+        self.assertEqual(parse(head + "\n\n" + NO_ROWS, DELIVERY), ([], None))
         self.assertEqual(parse("", DELIVERY), ([], None))
         with self.assertRaisesRegex(Dv360Error, "no column Clicks"):
             parse(head.replace("Clicks", "Taps") + "\n", DELIVERY)
 
 
-class Commands(Case):
-    def test_report_compares_and_says_why_spend_moved(self):
-        code, text = self.ask(FakeGoogle(), "report", "--period", "last week", "--vs", "previous")
+class Fetching(Case):
+    def test_pulled_once_a_day_unless_again(self):
+        google = FakeGoogle()
+        self.assertIn("4 rows", self.fetch(google, "delivery_daily")[1])
+        self.assertIn("already pulled", self.fetch(google, "delivery_daily")[1])
+        self.assertEqual(len(google.runs), 1)
+        self.fetch(google, "delivery_daily", WEEK, "--again")
+        with mock.patch.dict(os.environ, {"BOB_TODAY": "2026-12-16"}):
+            self.fetch(google, "delivery_daily")
+        self.assertEqual(len(google.runs), 3)
+
+    def test_an_empty_loss_report_is_never_no_loss_and_is_asked_for_again(self):
+        head = fixture("impression-loss.csv").splitlines()[0]
+        google = FakeGoogle(refuse=("INVENTORY_AVAILABILITY",), files={"impression-loss": f"{head}\n\n{NO_ROWS}"})
+        code, text = self.fetch(google, "impression_loss_period")
         self.assertEqual(code, 0)
-        self.assertIn("| spend | 13,050.00 | 2,000.00 | +552.5% |", text)
-        self.assertIn("+11,050.00: +1,600.00 from the number of impressions, +9,450.00 from CPM", text)
-        self.assertNotIn("CHECK FAILED", text)
-        self.assertIn("| 2026-12-08 | 25,000 |", self.ask(FakeGoogle(), "report", "--period", "last week",
-                                                          "--by", "day")[1])
-
-    def test_report_says_when_rows_do_not_add_up(self):
-        wrong = fixture("delivery.csv").replace("36000,200", "99000,200")
-        self.assertIn("CHECK FAILED", self.ask(FakeGoogle(files={"delivery": wrong}), "report", "--period",
-                                               "last week")[1])
-
-    def test_campaign_filter_by_id_or_name(self):
-        for wanted in ("11", "launch"):
-            text = self.ask(FakeGoogle(), "report", "--period", "last week", "--campaign", wanted)[1]
-            self.assertIn("| spend | 4,000.00 |", text)
-            self.assertNotIn("Always-on", text)
-
-    def test_budget_shows_under_over_and_what_never_delivered(self):
-        text = self.ask(FakeGoogle(), "budget", "--period", "last week")[1]
-        self.assertIn("| Example IO A | active | even | INR | 7,000.00 | 4,000.00 | -3,000.00 | 57.1% |", text)
-        self.assertIn("| Example IO B | active | even | INR | 1,000.00 | 9,000.00 | +8,000.00 | 900.0% |", text)
-        self.assertIn("| Example IO Silent | paused | even | INR | 7,000.00 | 0.00 | -7,000.00 | 0.0% |", text)
-        self.assertIn("| Example IO Gone |  |  | INR | NA | 50.00 | NA | NA | not found in DV360 (deleted?) |", text)
-        self.assertNotIn("Example IO Later", text)
-        self.assertIn("| underspent, added up | -10,000.00 |", text)
-        self.assertIn("| overspent, added up | 8,000.00 |", text)
-
-    def test_budget_by_campaign_keeps_unbudgeted_spend_out_of_pacing(self):
-        text = self.ask(FakeGoogle(), "budget", "--period", "last week", "--level", "campaign")[1]
-        self.assertIn("| Example Always-on |  | even | INR | 8,000.00 | 9,000.00 | +1,000.00 | 112.5% | "
-                      "50.00 more spent without a budget |", text)
-
-    def test_line_items_in_impressions_and_without_a_budget(self):
-        text = self.ask(FakeGoogle(), "budget", "--period", "last week", "--level", "line-item")[1]
-        self.assertIn("| Example LI 1 | active |  | impressions | 20,000.00 | 10,000.00 | -10,000.00 | 50.0% |", text)
-        self.assertIn("| Example LI 2 | active |  | INR | NA | 3,000.00 | NA | NA | no budget of its own (unlimited) |",
-                      text)
-
-    def test_two_budget_segments_each_count_for_their_own_days(self):
-        day = dt.date
-        found = budget.expected([(700.0, day(2026, 12, 1), day(2026, 12, 7)),
-                                 (600.0, day(2026, 12, 8), day(2026, 12, 13))], WEEK)
-        self.assertAlmostEqual(found["expected"], 700.0)          # one day at 100, six at 100
-
-    def test_impression_loss(self):
-        text = self.ask(FakeGoogle(), "impression-loss", "--period", "last week")[1]
-        self.assertIn("| Budget | 600 | 60.0% |", text)
-        self.assertIn("| Example IO A | 800 | 80.0% | Budget 75.0%; Frequency cap 25.0% |", text)
-        self.assertIn("(no reason given)", text)
-
-    def test_reach_keeps_missing_apart_from_zero_and_refuses_long_periods(self):
-        text = self.ask(FakeGoogle(), "reach", "--period", "last week")[1]
-        self.assertIn("| Example Launch | 12,000 | 2.50 |", text)
-        self.assertIn("| Example Always-on | NA | NA |", text)
-        self.assertIn("may still be incomplete", text)
-        code, text = self.ask(FakeGoogle(), "reach", "--from", "2026-08-01", "--to", "2026-12-01")
-        self.assertEqual(code, 2)
-        self.assertIn("at most 92 days", text)
-
-    def test_check_setup(self):
-        code, text = self.ask(FakeGoogle(), "check-setup")
-        self.assertEqual(code, 0)
-        self.assertIn("Everything works.", text)
-        code, text = self.ask(FakeGoogle(refuse=LOSS.types), "check-setup")     # though today's files are saved
+        for said in ("not 'no loss'", "STANDARD: empty", "INVENTORY_AVAILABILITY: refused", "YouTube"):
+            self.assertIn(said, text)
+        code, text = self.script('output(totals(load("impression_loss_period", "2026-12-07..2026-12-13")), "Loss")')
         self.assertEqual(code, 1)
-        self.assertIn("| impression-loss report | FAILED |", text)
+        self.assertIn("not 'no loss'", text)
+        self.fetch(google, "impression_loss_period")
+        self.assertEqual(len(google.runs), 2)
 
+    def test_rows_that_miss_googles_total_or_mix_currencies_are_not_saved(self):
+        good = fixture("delivery.csv")
+        for wrong, said in ((good.replace("36000,200", "99000,200"), "Google's total is 99,000"),
+                            (good.replace("LI 1,INR", "LI 1,USD"), "mixes currencies")):
+            code, text = self.fetch(FakeGoogle(files={"delivery": wrong}), "delivery_daily")
+            self.assertEqual(code, 2)
+            self.assertIn(said, text)
+        self.assertFalse((self.folder / "555" / "pulls").exists())
 
-class SettingUp(Case):
-    def test_says_what_is_missing(self):
-        self.assertIn("not connected", self.ask(None, "report", "--period", "wow")[1])
+    def test_dates_and_names_are_checked_before_the_key(self):
+        for argv, said in ((("--query", "nothing"), "name a dataset"), ((), "name a dataset"),
+                           (("--query", "youtube_hourly", "--days", "32"), "at most 31 days"),
+                           (("--query", "reach_campaign_period", "--days", "93"), "at most 92 days"),
+                           (("--query", "delivery_daily", "--to", "2026-12-16"), "after today"),
+                           (("--query", "delivery_daily", "--from", "monday"), "not a date"),
+                           (("--query", "delivery_daily", "--from", "2026-12-15"), "starts on or before")):
+            code, text = self.run_command(None, "fetch", *argv)
+            self.assertEqual(code, 2)
+            self.assertIn(said, text)
+
+    def test_what_is_missing_is_said(self):
+        self.assertIn("not connected", self.run_command(None, "fetch", "--all")[1])
         with mock.patch.dict(os.environ, {"BOB_RESOURCE_ID": ""}):
-            self.assertIn("no DV360 advertiser", self.ask(FakeGoogle(), "report", "--period", "wow")[1])
+            self.assertIn("no DV360 advertiser", self.run_command(FakeGoogle(), "fetch", "--all")[1])
+            self.assertIn("no DV360 advertiser", self.script("inventory()")[1])
 
     def test_a_bad_key_is_refused_without_printing_it(self):
         file = self.folder / "key.json"
@@ -285,12 +272,126 @@ class SettingUp(Case):
                 load_key({"DV360_SERVICE_ACCOUNT": str(file)})
             self.assertNotIn("SECRET", str(caught.exception))
 
-    def test_periods_are_the_other_plugins_words(self):
-        self.assertEqual(windows("last week"), [WEEK])
-        self.assertEqual(windows("last week", vs="previous")[1], (dt.date(2026, 11, 30), dt.date(2026, 12, 6)))
-        for wrong in ({"period": "2026-12-20"}, {"start": "2026-12-01"}, {}):
-            with self.assertRaises(PeriodError):
-                windows(**wrong)
+    def test_check_setup(self):
+        code, text = self.run_command(FakeGoogle(), "check-setup")
+        self.assertEqual(code, 0)
+        self.assertIn("Everything answers.", text)
+        code, text = self.run_command(FakeGoogle(refuse=("YOUTUBE",)), "check-setup")
+        self.assertEqual(code, 1)
+        self.assertIn("| youtube_hourly | FAILED |", text)
+
+
+class Scripts(Case):
+    def test_a_right_breakdown_is_shown_with_its_source(self):
+        self.fetch(FakeGoogle(), "delivery_daily")
+        code, text = self.script('output(totals(load("delivery_daily", periods.last_week()), by="campaign"), "Week")')
+        self.assertEqual(code, 0, text)
+        self.assertIn("| Example Launch | 30,000 | 200 | 4,000 | 10 |", text)
+        self.assertIn("spend add up to delivery_daily 2026-12-07..2026-12-13", text.replace(", conversions", ""))
+        self.assertIn("money in INR", text)
+
+    def test_wrong_tables_and_direct_reads_are_refused(self):
+        self.fetch(FakeGoogle(), "delivery_daily")
+        file = next((self.folder / "555" / "pulls" / "delivery_daily").glob("*.csv"))
+        week = 'week = load("delivery_daily", periods.last_week())\n'
+        for body, said in (
+                ("import pandas as pd\noutput(totals(pd.concat([week, week])), 'Doubled')", "counted twice"),
+                ("output(totals(week, by='campaign').head(1), 'Top')", "part=True"),
+                ("t = totals(week, by='campaign')\nt['cpm'] = 1.0\noutput(t, 'Wrong')", "cpm doesn't match"),
+                (f"import os\nos.listdir('{self.folder}/555/pulls/delivery_daily')", "dv360.load"),
+                (f"import pandas as pd\npd.read_csv('{file}')", "dv360.load")):
+            code, text = self.script(week + body)
+            self.assertEqual(code, 1, body)
+            self.assertIn(said, text)
+
+    def test_a_missing_day_or_one_pulled_before_it_ended_must_be_fetched(self):
+        google = FakeGoogle()
+        self.fetch(google, "delivery_daily", between("2026-12-07", "2026-12-15"))
+        body = 'load("delivery_daily", "{}")'
+        self.assertEqual(self.script(body.format("2026-12-07..2026-12-15"))[0], 0)       # today, pulled today
+        self.assertIn("--from 2026-12-05 --to 2026-12-06", self.script(body.format("2026-12-05..2026-12-08"))[1])
+        with mock.patch.dict(os.environ, {"BOB_TODAY": "2026-12-20"}):
+            self.assertIn("--from 2026-12-15 --to 2026-12-15", self.script(body.format("2026-12-07..2026-12-15"))[1])
+            self.assertEqual(self.script(body.format("2026-12-07..2026-12-14"))[0], 0)
+
+    def test_overlapping_pulls_count_a_day_once(self):
+        self.fetch(FakeGoogle(), "delivery_daily")
+        with mock.patch.dict(os.environ, {"BOB_TODAY": "2026-12-16"}):
+            self.fetch(FakeGoogle(), "delivery_daily", between("2026-12-08", "2026-12-14"))
+            code, text = self.script('print(load("delivery_daily", "2026-12-07..2026-12-14")["spend"].sum())')
+        self.assertIn("13050.0", text)
+
+    def test_reach_keeps_missing_apart_from_zero(self):
+        self.fetch(FakeGoogle(), "reach_campaign_period")
+        text = self.script('output(load("reach_campaign_period", periods.last_week()), "Reach")')[1]
+        self.assertIn("| 11 | Example Launch | 12,000 | 2.50 |", text)
+        self.assertIn("| 12 | Example Always-on |  |  |", text)
+
+    def test_hours_with_no_ads_are_put_back(self):
+        self.fetch(FakeGoogle(), "youtube_hourly")
+        text = self.script("""
+            full = every_hour(load("youtube_hourly", periods.last_week()), periods.last_week())
+            print(len(full), int((full["impressions"] == 0).sum()))
+            output(totals(full, by="hour"), "By hour")
+        """)[1]
+        self.assertIn(f"{7 * 24} {7 * 24 - 34}", text)
+        self.assertIn("impressions, spend, views add up", text)
+
+    def test_every_example_passes_its_checks(self):
+        google = FakeGoogle()
+        self.run_command(google, "fetch", "--all")
+        self.fetch(google, "youtube_hourly", periods.last_days(14))
+        self.fetch(google, "impression_loss_period")
+        for example in sorted(EXAMPLES.glob("*.py")):
+            with self.subTest(example.name):
+                code, text = self.run_command(None, "script", "--file", str(example))
+                self.assertEqual(code, 0, text)
+                self.assertIn("Checked:", text)
+        text = self.run_command(None, "script", "--file", str(EXAMPLES / "youtube_hours.py"))[1]
+        # Peak at 9 pm, back at midnight, then nothing after 9 am on the 8th.
+        self.assertIn("| Example LI 2 | 2026-12-08 | 9 | 158 | 21 | 1 |", text)
+
+
+class Budgets(Case):
+    def pacing(self, level):
+        google = FakeGoogle()
+        self.fetch(google, "delivery_daily")
+        self.fetch(google, "budgets")
+        code, text = self.script(f"""
+            table = pacing(periods.last_week(), "{level}")
+            output(table, "Pacing")
+        """)
+        self.assertEqual(code, 0, text)                  # so spend adds up to all that was delivered
+        return text
+
+    def test_under_over_and_what_never_delivered(self):
+        text = self.pacing("insertion_order")
+        line = "| {} | {} | even | INR | {} |"
+        self.assertIn(line.format("Example IO A", "active", "31,000 | 2026-12-01 | 2026-12-31 | 7,000 | 4,000 | "
+                                  "-3,000 | 57.14"), text)
+        self.assertIn("| 1,000 | 9,000 | 8,000 | 900 |", text)
+        self.assertIn(line.format("Example IO Silent", "paused", "7,000 | 2026-12-07 | 2026-12-13 | 7,000 | 0 | "
+                                  "-7,000 | 0"), text)
+        self.assertIn("not found in DV360 (deleted?)", text)
+        self.assertNotIn("Example IO Later", text)
+
+    def test_by_campaign_keeps_unbudgeted_spend_out_of_pacing(self):
+        text = self.pacing("campaign")
+        self.assertIn("| 8,000 | 9,000 | 1,000 | 112.50 | 9,050 | 6,000 | 50.00 more delivered without a budget |", text)
+
+    def test_line_items_in_impressions_and_without_a_budget(self):
+        text = self.pacing("line_item")
+        self.assertIn("| Example LI 1 | active |  | impressions | 40,000 | 2026-12-07 | 2026-12-20 | 20,000 | 10,000 |",
+                      text)
+        self.assertIn("no budget of its own (unlimited)", text)
+        self.assertIn("youtube_and_partners_reach", self.script('output(latest("budgets"), "Budgets")')[1])
+
+    def test_two_budget_segments_each_count_for_their_own_days(self):
+        def part(money, start, end):
+            return {"budget": money, "budget_start": start, "budget_end": end, "note": ""}
+        found = budgets.expected([part(700.0, "2026-12-01", "2026-12-07"), part(600.0, "2026-12-08", "2026-12-13")],
+                                 WEEK)
+        self.assertAlmostEqual(found["expected"], 700.0)          # one day at 100, six at 100
 
 
 class GooglesOwnLibrary(unittest.TestCase):

@@ -1,11 +1,12 @@
 name: dv-360
-version: 2                      # this plugin's release; each release has a CHANGELOG.md entry
-contract: ver_1.2
+version: 3                      # this plugin's release; each release has a CHANGELOG.md entry
+contract: ver_1.3
 owner: engineering
 use_when: >-
-  Display & Video 360 (DV360) questions: impressions, clicks, spend, CPM and conversions over a period or against
-  another one; budget against actual spend and pacing; why impressions were lost; unique reach and frequency; by
-  campaign, insertion order or line item. Read-only: it never changes anything in DV360.
+  Display & Video 360 (DV360) questions, YouTube bought through DV360 included: impressions, clicks, spend, CPM and
+  conversions over a period or against another one; budget against actual spend and pacing; when in the day ads run or
+  stop; why impressions were lost; unique reach and frequency; by campaign, insertion order or line item. The agent
+  pulls the data and writes a short script on it with the plugin's library. Read-only: it changes nothing in DV360.
 resource_id:                    # each advertiser's own id, checked when the Admin adds it
   label: DV360 advertiser ID (digits only)
   pattern: "[0-9]+"
@@ -14,86 +15,47 @@ secrets:
     label: DV360 service account key (the whole JSON file)
     get_from: Your Google Cloud owner, for a service account with read-only access to the advertisers in DV360
     file: true
-python: pyproject.toml          # google-api-python-client and google-auth, pinned
+python: pyproject.toml          # google-api-python-client, google-auth and pandas, pinned
 network: [doubleclickbidmanager.googleapis.com, displayvideo.googleapis.com, oauth2.googleapis.com, storage.googleapis.com]   # the last: finished reports
 timeout: 1800                   # Google can take many minutes to make a report
 test: python -m unittest discover -s tests -t .
-produces: [report]
+produces: [analysis]
 commands:
-  report:
-    run: python run.py report
+  fetch:
+    run: python run.py fetch
     needs: network
-    about: Impressions, clicks, CTR, spend, CPM and conversions for a period, and what changed against another one
+    about: Pull DV360 data for the advertiser. What was pulled today is skipped unless --again
     args:
-      period: &period
-        type: text
-        about: "a Bob period: yesterday, last week, wow, mom, mtd, yesterday_vs_sdlw, or YYYY-MM-DD"
-      from: &from
-        type: text
-        about: first day, YYYY-MM-DD (with to), instead of period
-      to: &to
-        type: text
-        about: last day, YYYY-MM-DD
-      vs:
-        type: text
-        about: "compare with: previous (same length, just before), a Bob period, or FROM..TO"
-      level: &level
+      query:
         type: choice
-        about: what each row is
-        choices: [campaign, insertion-order, line-item]
-        default: campaign
-      by:
-        type: choice
-        about: one table for the period, or one row per day
-        choices: [total, day]
-        default: total
-      campaign: &campaign
+        about: the dataset; or use --all
+        choices: [delivery_daily, youtube_hourly, impression_loss_period, reach_campaign_period,
+                  reach_insertion_order_period, reach_line_item_period, budgets]
+      from:
         type: text
-        about: only these campaigns, by ids (comma separated) or part of the name
-      top: &top
+        about: first day, YYYY-MM-DD
+      to:
+        type: text
+        about: last day, YYYY-MM-DD (yesterday when left out)
+      days:
         type: number
-        about: how many rows to print; the file has them all
-        default: 20
-  budget:
-    run: python run.py budget
-    needs: network
-    about: What each budget should have spent in the period, spread evenly over its dates, against what it spent
+        about: the last N days, instead of --from
+      all:
+        type: flag
+        about: what most questions need - 62 days of daily delivery, and today's budgets
+      again:
+        type: flag
+        about: pull it again even if it was pulled today
+  script:
+    run: python run.py script
+    about: Run a Python script written for this question on the pulled data, with the dv360 library. Shows the tables it
+      hands to dv360.output only after they pass the checks (totals add up, rates recomputed, data read through
+      dv360.load); otherwise says what failed
     args:
-      period: *period
-      from: *from
-      to: *to
-      level:
-        type: choice
-        about: what each row is
-        choices: [campaign, insertion-order, line-item]
-        default: insertion-order
-      campaign: *campaign
-      top: *top
-  impression-loss:
-    run: python run.py impression-loss
-    needs: network
-    about: Impressions insertion orders lost, by Google's rejection reason
-    args:
-      period: *period
-      from: *from
-      to: *to
-      name:
+      file:
         type: text
-        about: only these insertion orders, by ids (comma separated) or part of the name
-      top: *top
-  reach:
-    run: python run.py reach
-    needs: network
-    about: Unique people reached and average frequency for a period of at most 92 days
-    args:
-      period: *period
-      from: *from
-      to: *to
-      level: *level
-      name:
-        type: text
-        about: only these rows, by ids (comma separated) or part of the name
-      top: *top
+        about: the script, a .py file written in this conversation
+        required: true
   check-setup:
     run: python run.py check-setup
     needs: network

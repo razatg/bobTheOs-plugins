@@ -1,57 +1,75 @@
 ---
 name: dv-360
-description: "Use for questions about Display & Video 360 (DV360, DBM, programmatic display and video): impressions, clicks, CTR, spend, CPM and conversions over a period or against another one, budget against actual spend and pacing, underspend or overspend, why impressions were lost, unique reach and frequency, by campaign, insertion order (IO) or line item. Read-only."
+description: "Use for any question about Display & Video 360 (DV360, DBM, programmatic display and video, YouTube bought through DV360): impressions, clicks, CTR, spend, CPM and conversions over a period or against another one, budget against actual spend and pacing, underspend or overspend, when in the day ads run or stop, why impressions were lost, unique reach and frequency, by campaign, insertion order (IO) or line item. You pull the data and answer by writing a short Python script on it with the plugin's dv360 library. Read-only."
 ---
 
-# Display & Video 360
+# Display & Video 360: pull, write a script, answer
 
-Run every command with the `bob_plugin_run` tool, plugin `dv-360`. It reads the chat's advertiser.
+1. **Pull what's missing** with `fetch`. Most questions: `fetch --all`. Otherwise `fetch --query <dataset> --from <day>
+   --to <day>`. Missing data makes `load` stop and say what to fetch, so you can also just try.
+2. **Write a script** for the question, save it as a `.py` file in this conversation, and run `script --file <it>`.
+   Start from an example below when one is close.
+3. **Answer from the tables it shows.** They passed the checks; numbers you print yourself didn't, so put every number
+   the answer uses in a table handed to `output`. Say the dates covered; if the person gave none, use last week.
 
-## Which command
+A report can take several minutes. If `fetch` says Google is still making it, run the same `fetch` again: it picks up the
+same report.
 
-| The person asks | Run |
-|---|---|
-| How did we do, what changed, which campaign moved | `report` |
-| Are we on budget, what is underspent or overspent | `budget` |
-| Why are we losing impressions, why isn't it delivering | `budget`, then `impression-loss` |
-| How many people did we reach, how often | `reach` |
-| It fails, or it is new for this client | `check-setup` |
+## The library
 
-## Dates
+```python
+from dv360 import load, latest, inventory, totals, add_ratios, divide, pacing, every_hour, periods, output
 
-The same words as Google Ads and Meta Ads, on every command but `check-setup`:
+week = load("delivery_daily", periods.last_week())      # a DataFrame, every day once
+by_campaign = totals(week, by=["campaign_id", "campaign"])   # sums, then ctr_percent, cpm, cpc, cost_per_conversion
+output(by_campaign, "Last week by campaign")            # a whole breakdown: its totals must equal the data's
+output(by_campaign.head(5), "Top 5", part=True)         # a part (filtered, top N): must not exceed them
+output(pacing(periods.month_to_date()), "Budgets")      # expected against actual, per insertion order
+```
 
-- `--period`: `yesterday`, `last week` (the last full Monday–Sunday), `wow`, `mom`, `mtd`, `yesterday_vs_sdlw`, or
-  one date. Or `--from YYYY-MM-DD --to YYYY-MM-DD`.
-- `--vs`, on `report` only: `previous` (same length, just before), a period word, or `FROM..TO`. `wow`, `mom`,
-  `mtd` and `yesterday_vs_sdlw` already compare two periods. The other commands use the first of the two.
+- **Periods:** `periods.last_week()`, `week_before_last()`, `iso_week(50)`, `yesterday()`, `same_day_last_week()`,
+  `last_days(7)`, `month_to_date()`, `same_days_last_month()`, `month(2026, 11)`, `last_month()`,
+  `between("2026-12-01", "2026-12-07")`; `p.before()` is the same length just before.
+- **Comparisons:** merge two `totals` tables with `suffixes=("", "_before")`; `add_ratios(table, suffix="_before")`
+  works out a suffixed set. Name changes `..._change` or `..._change_percent`.
+- **Names repeat:** group by the id and the name together.
+- **`pacing(period, level)`**: level is `campaign`, `insertion_order` or `line_item`. Needs `delivery_daily` for the
+  period and `budgets` from today.
+- **`every_hour(frame, period)`** puts the hours with no ads back into `youtube_hourly`, as 0. Use it before you look for
+  a stop.
+- **Read data only with `load`, `latest` and `inventory`.** Opening the pulled files yourself is refused.
+- If the checks fail nothing is shown: read the reason, fix the script, run it again.
 
-Say the dates the answer covers. If the person gave none, use `last week` and say so.
+## Datasets
 
-## Reading the answers
+| Dataset | Rows | Columns besides ids and names |
+|---|---|---|
+| delivery_daily | line item x day | currency, impressions, clicks, spend, conversions |
+| youtube_hourly | YouTube line item x day x hour with ads (at most 31 days) | hour (0-23, the advertiser's time zone), currency, impressions, views, spend |
+| budgets | budget, now: `latest("budgets")` | level (insertion_order, line_item), line_item_type, status, pacing_type, unit, budget, budget_start, budget_end, note |
+| impression_loss_period | insertion order x reason | reason, lost |
+| reach_campaign_period, reach_insertion_order_period, reach_line_item_period | entity (at most 92 days) | reach, frequency |
 
-- **Spend** is DV360's "Revenue (Advertiser Currency)", not media cost. Say the currency.
-- **Expected spend** (`budget`) is each budget spread evenly over its own dates. It is not DV360's own pacing.
-  A pacing type of `ahead` or `asap` is meant to spend early. A paused insertion order still has an expected spend:
-  its status often explains the gap.
-- **Difference** is actual − expected: negative is underspent, positive is overspent. Give both; one can hide the
-  other in a total.
-- `NA` means there is no number, never zero. Say why, from the note beside it.
-- **Line items** often have no budget of their own (unlimited, or set automatically): judge those at insertion
-  order level. Don't add line item budgets up to an insertion order's.
-- **Impression loss** shares are of the losses reported, not of all available impressions. Don't call them a "loss
-  rate", and don't turn them into lost money.
-- **Reach** is never added up across rows, or worked out from other numbers.
-- Pass on the notes under an answer. `CHECK FAILED` means the rows don't add up to Google's own total: say so.
+A `_period` dataset needs a pull of exactly the period you load. An empty cell is no number, not zero. **Spend** is
+DV360's "Revenue (Advertiser Currency)", not media cost: say the currency.
 
-## Method
+Pull `youtube_hourly` only for a question about the time of day or delivery stopping: up to 24 times the rows. It has no
+campaign: match `line_item_id` to `delivery_daily` for that.
 
-1. Start at `campaign` (or `insertion-order` for budgets), then go down with `--level` and `--campaign` where the
-   number moved most.
-2. For underspend: check the status and pacing type in `budget`, then the main reasons in `impression-loss`. Say
-   what the data shows, and call anything beyond it a likely cause, not a fact.
-3. Answer in one or two lines, then a short table, then what to look at next. Every row is in the CSV whose path
-   the command prints.
+## Why are we losing impressions
 
-A report can take several minutes. If the command says Google is still making it, run the same command again: it
-picks up the same report. The same question on the same day is answered from the saved file.
+1. `budgets` says each line item's `line_item_type`.
+2. **Real-time bidding line items:** pull `impression_loss_period`. Shares are of the losses reported, not of all
+   available impressions, and don't turn into lost money.
+3. **`youtube_and_partners...` line items:** Google does not give their loss reasons in reports. Say so, and point to the
+   DV360 screen (the insertion order's Impressions lost chart, then Explore). Beside that, give the clues the data holds
+   (`examples/youtube_hours.py`, `references/methods.md`), and call them clues.
+
+## Examples (in `examples/`, each checked by the plugin's tests)
+
+- `compare_weeks.py`: last week against the week before, by campaign, with what moved spend.
+- `budget_pacing.py`: this month's budgets against actual, and what is most behind or ahead.
+- `youtube_hours.py`: when in the day YouTube ads run, whether the budget runs out early, and what stopped.
+- `impression_loss.py`: lost impressions by reason, for real-time bidding line items.
+
+How to read pacing, hours and reach: `references/methods.md`.
