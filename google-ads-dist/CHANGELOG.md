@@ -1,5 +1,13 @@
 # Changelog
 
+## 2
+
+- New: `named(table, "Mumbai", "Kochi")` finds rows by campaign, ad group or asset name. It finds text between
+  underscores, which a whole-word search misses, lists the names it matched, and stops with close spellings when it
+  finds none.
+- A table with no rows says to check the filter. A follow-up about other names or dates is worked out again.
+- Commands, datasets and everything that makes changes live stay as they are.
+
 ## 1
 
 - First release: google-ads distilled. Commands `fetch`, `check-config`, `script`, `image-set`, and a propose

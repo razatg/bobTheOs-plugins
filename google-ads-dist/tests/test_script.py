@@ -49,6 +49,28 @@ class ScriptTests(Account):
         self.assertEqual(code, 0, err)
         self.assertIn("add up to campaign_daily 2026-11-30..2026-12-06", out)
 
+    def test_a_name_between_underscores_is_found_and_listed(self):
+        self.pull("campaign_daily", "2026-12-07", "2026-12-13", self.campaign_days(
+            7, 7, campaigns=("App_Mumbai_Install", "App_Pune_Install")), run="20261215T100000")
+        code, out, err = self.run_script("""
+            output(totals(named(load("campaign_daily", periods.last_week()), "mumbai"), by="matched"), "City", part=True)
+        """)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Names with 'mumbai': App_Mumbai_Install.", out)
+        self.assertIn("| mumbai | 7 | 28 | 7000 |", out)
+        code, out, err = self.run_script("""
+            named(load("campaign_daily", periods.last_week()), "Mumbay")
+        """)
+        self.assertEqual(code, 1)
+        self.assertIn("Close words in the names: mumbai", err)
+
+    def test_an_empty_table_says_to_check_the_filter(self):
+        code, out, err = self.run_script("""
+            output(load("campaign_daily", periods.last_week()).head(0), "None", part=True)
+        """)
+        self.assertEqual(code, 0, err)
+        self.assertIn("filter may have matched nothing", out)
+
     def test_rows_counted_twice_are_refused(self):
         code, out, err = self.run_script("""
             import pandas as pd

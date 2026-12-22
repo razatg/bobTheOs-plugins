@@ -6,6 +6,7 @@ bids, budgets, ad text and ad images live. The analysis is yours: write a script
 - Run commands with `bob_plugin_run`. They use the chat's account, its settings and goals, and your own Google
   sign-in. Not signed in: the person signs in to google-ads-dist under PLUGINS in the Agent Info panel.
 - Every number in an answer comes from a table a script handed to `gads.output` and the `script` command showed.
+- Look names up with `gads.named`, and run the analysis again for a follow-up with other names or dates.
 - Take what a campaign is for from the account's notes or the person, not from its name.
 - Exclusions in the account's notes or goals are firm. Costs, usual step sizes and waiting periods are guidance: go
   past them when the evidence supports it, and say so.

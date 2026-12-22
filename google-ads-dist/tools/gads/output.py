@@ -45,6 +45,7 @@ class Shown:
 
 LOADED: list[Loaded] = []
 SHOWN: list[Shown] = []
+NAMED: dict[str, list[str]] = {}          # what named() looked for: the names it matched
 
 
 def note_load(dataset: str, period, frame) -> None:
@@ -53,6 +54,10 @@ def note_load(dataset: str, period, frame) -> None:
     frame = with_goal(frame)
     LOADED.append(Loaded(dataset, str(period), {column: float(frame[column].sum()) for column in ADDITIVE
                                                 if column in frame.columns}))
+
+
+def note_names(text: str, names: list[str]) -> None:
+    NAMED[text] = sorted({*NAMED.get(text, []), *names})
 
 
 def output(table, title: str, part: bool = False) -> None:

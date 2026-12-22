@@ -16,7 +16,7 @@ description: Use for any Google Ads app-campaign question - how the account, a n
 ## The library
 
 ```python
-from gads import load, latest, totals, cpa, add_ratios, divide, periods, account, output
+from gads import load, latest, totals, cpa, add_ratios, divide, named, periods, account, output
 
 week = load("campaign_daily", periods.last_week())      # a DataFrame, every day once, cost in currency
 by_campaign = totals(week, by="campaign_name")          # sums, then cpa, cpi, cpc, cpm, ctr_percent, cti_percent,
@@ -34,6 +34,14 @@ output(by_campaign.head(5), "Top 5", part=True)         # a part (filtered, top 
   works a suffixed set out. Name changes `..._change` or `..._change_percent`.
 - **Ratios only from totals.** Never average a ratio over days or rows: the check recomputes every ratio column from
   its own row's totals and refuses a wrong one.
+- **A name the person says** (a city, a campaign group): `named(table, "Mumbai", "Kochi")` keeps the rows with it
+  anywhere in a campaign, ad group or asset name, and adds `matched` to group by. Don't write your own name search:
+  names are joined by underscores, where a whole-word one finds nothing. It lists what it matched: read that, and leave
+  out what isn't meant.
+- **Finding nothing is about the search**, never "no spend" or "no such campaign". Try another spelling or look at the
+  whole table first.
+- **A follow-up with other dates or names:** run the script again for them. Don't repeat a number or a "not found" from
+  an earlier answer.
 - **Read data only with `load`, `latest` and `inventory`.** Opening the pulled files yourself is refused.
 - If the checks fail nothing is shown: read the reason, fix the script, run it again.
 
@@ -65,7 +73,7 @@ need a pull of exactly the period you load. `bid_budget_inputs`, `creative_text_
 Cost, impressions, clicks, installs and conversions add up; reach, users and frequency don't. Conversions arrive
 late: say when the last days aren't mature.
 
-## Examples (in `examples/`, each checked by the plugin's tests)
+## Examples (in `examples/` beside this file, each checked by the plugin's tests)
 
 - `weekly_brief.py`: last week against the week before - account, networks, top movers, changes made.
 - `compare_weeks.py`, `compare_months.py`: two weeks or two month-spans by campaign.

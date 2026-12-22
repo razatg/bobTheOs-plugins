@@ -16,10 +16,12 @@ from pathlib import Path
 from . import guard
 from .account import AccountError
 from .data import LoadError
-from .output import LOADED, SHOWN, check_all
+from .output import LOADED, NAMED, SHOWN, check_all
 from .paths import raw_dir, results_dir
 
-SHOWN_ROWS = 50
+SHOWN_ROWS, SHOWN_NAMES = 50, 20
+NO_ROWS = ("No rows. The script's own filter may have matched nothing: check it before saying there is none. To "
+           "pick rows by name use named()")
 
 
 def main(file: str) -> int:
@@ -29,6 +31,7 @@ def main(file: str) -> int:
         return 2
     LOADED.clear()
     SHOWN.clear()
+    NAMED.clear()
     guard.watch(raw_dir())
     printed = io.StringIO()
     failure = _run(path, printed)
@@ -72,10 +75,13 @@ def _report(shown, printed: str) -> str:
         rows = len(item.table)
         head = item.table.head(SHOWN_ROWS)
         more = f"\n\n{rows - SHOWN_ROWS} more rows in {saved}" if rows > SHOWN_ROWS else f"\n\nSaved: {saved}"
-        checked = _summary(item.checked)
+        checked = _summary(item.checked) if rows else NO_ROWS
         parts.append(f"## {item.title}\n\n{markdown(head)}{more}\n\nChecked: {checked}.")
     if not shown:
         parts.append("The script handed no table to output(), so nothing was checked.")
+    for text, names in NAMED.items():
+        rest = f"; and {len(names) - SHOWN_NAMES} more" if len(names) > SHOWN_NAMES else ""
+        parts.append(f"Names with {text!r}: {'; '.join(names[:SHOWN_NAMES])}{rest}.")
     if printed.strip():
         parts.append("Printed by the script (not checked: numbers for the answer go through output()):\n\n"
                      + printed.strip()[-4000:])
