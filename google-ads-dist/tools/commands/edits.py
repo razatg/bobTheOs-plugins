@@ -1,12 +1,10 @@
-"""What ad-text-propose and ad-images-propose share: checking each edit's ad in today's pull, and saying what the
-edits do."""
+"""Checking each edit's ad in today's pulls, for ads-propose."""
 
 from __future__ import annotations
 
 from .errors import die
 
 PLACE = ("campaign_id", "campaign_name", "ad_group_id", "ad_group_name")
-EDITS = ("add", "replace", "remove")
 
 
 def checked(changes: list[tuple[dict, list[str]]], ads: dict[str, dict], excluded: set[str],
@@ -24,13 +22,6 @@ def checked(changes: list[tuple[dict, list[str]]], ads: dict[str, dict], exclude
 def stop_if(problems: list[str]) -> None:
     if problems:
         die("nothing was saved; these could not go live:\n" + "\n".join(problems))
-
-
-def summary(changes: list[dict], what: str) -> list[str]:
-    counts = {edit: sum(change["action"] == edit for change in changes) for edit in EDITS}
-    return [f"{len(changes)} {what} edits to {len({change['ad_id'] for change in changes})} ads: {counts['add']} added, "
-            f"{counts['replace']} replaced, {counts['remove']} taken out.",
-            f"The {what} now is from today's pull; Bob checks the live ads again before sending."]
 
 
 def _ad_errors(ad: dict | None, excluded: set[str], inventory: str) -> list[str]:

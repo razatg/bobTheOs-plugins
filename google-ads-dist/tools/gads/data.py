@@ -18,14 +18,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import guard
-from .paths import QUERIES, raw_dir, today
+from .paths import QUERIES, changed_at, raw_dir, today
 from .periods import Period, as_period
 
 FILE = re.compile(r"^(?P<account>\d+)_(?P<start>\d{4}-\d{2}-\d{2})_(?P<end>\d{4}-\d{2}-\d{2})_(?P<run>[0-9T-]+)\.csv$")
 TEXT_COLUMN = re.compile(r"(^|_)(id|name|status|network|date|type|label|text|url|email|operation|fields|reasons|"
                          r"resource|changed_at|mime|category|action)($|_)")
 CHANGES = "change_history"
-CURRENT = ("bid_budget_inputs", "creative_image_inventory", "creative_text_inventory")   # the account as it is now: read with latest()
+CURRENT = ("ad_group_inventory", "bid_budget_inputs", "campaign_setup", "campaign_targeting", "creative_image_inventory",
+           "creative_text_inventory", "creative_video_inventory")   # the account as it is now: read with latest()
 
 
 class LoadError(Exception):
@@ -84,11 +85,15 @@ def load(dataset: str, period):
 
 def latest(dataset: str):
     """The newest pull of a dataset that describes the account as it is now (bid_budget_inputs: today's bids and
-    budgets). It must have been pulled today."""
+    budgets). It must have been pulled today, and after the last change Bob made live."""
     _known(dataset)
     found = pulls(dataset)
     if not found or found[0].pulled_at.date() < today():
         raise LoadError(f"{dataset} is not pulled today: run fetch --query {dataset}, then this again")
+    changed = changed_at()
+    if changed and found[0].pulled_at < changed:
+        raise LoadError(f"{dataset} was pulled before a change went live at {changed:%H:%M}: run fetch --query "
+                        f"{dataset}, then this again")
     frame = _read(found[0].path)
     from .output import note_load
 

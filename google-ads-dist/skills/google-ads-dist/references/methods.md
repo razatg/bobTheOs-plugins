@@ -51,8 +51,8 @@ One way to decide what is worth attention (not by itself a reason to change anyt
   suggest changing it; one, waiting a week. Other good reasons to change an ad: a new offer, a launch, a gap (an ad
   with room for more text or images), or the person's own idea.
 - Look for a pattern: asset type, field type, ad group, language, message.
-- Text and images can be changed here (`ad-text-propose`, `ad-images-propose`). Videos and media bundles can't: say
-  "review" and what you would change.
+- Text, images and videos can be changed here (`ads-propose`), and new ad groups added (`campaign-propose`). Media
+  bundles (HTML5) can't: say "review" and what you would change.
 
 ## Bids and budgets
 

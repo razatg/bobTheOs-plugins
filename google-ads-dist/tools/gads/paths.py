@@ -26,3 +26,18 @@ def today() -> dt.date:
     """The date Bob treats as today (BOB_TODAY pins it in checks and tests)."""
     pinned = os.environ.get("BOB_TODAY", "")
     return dt.date.fromisoformat(pinned) if pinned else dt.date.today()
+
+
+CHANGED = "changed_at"   # in raw/: when a change last went live; pulls of the account as it is now before it are stale
+
+
+def changed_at() -> dt.datetime | None:
+    """When an apply last changed the account, if one has (written by apply.main, local time like pull times)."""
+    from . import guard
+
+    with guard.allowed():
+        path = raw_dir() / CHANGED
+        try:
+            return dt.datetime.fromisoformat(path.read_text().strip())
+        except (OSError, ValueError):
+            return None

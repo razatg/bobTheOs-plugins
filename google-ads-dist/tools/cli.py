@@ -20,15 +20,18 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("check-config")
     script = sub.add_parser("script", help="run a script on the pulled data and show its checked tables")
     script.add_argument("--file", required=True)
-    for name, about in (("bid-budget-propose", "save bid and budget changes as a proposal to approve"),
-                        ("ad-text-propose", "save headline and description edits as a proposal to approve")):
-        propose = sub.add_parser(name, help=about)
-        propose.add_argument("--changes", required=True)
-        propose.add_argument("--rationale", default="")
-    images = sub.add_parser("ad-images-propose", help="save image edits as a proposal to approve")
-    images.add_argument("--images")
-    images.add_argument("--changes")
-    images.add_argument("--rationale", default="")
+    bids = sub.add_parser("bid-budget-propose", help="save bid and budget changes as a proposal to approve")
+    bids.add_argument("--changes", required=True)
+    bids.add_argument("--rationale", default="")
+    ads = sub.add_parser("ads-propose", help="save edits to ads' text, images and videos as a proposal to approve")
+    ads.add_argument("--changes")
+    ads.add_argument("--images", action="append", help="a creative, an image set or an image file; repeat for more")
+    ads.add_argument("--rationale", default="")
+    campaigns = sub.add_parser("campaign-propose", help="save new campaigns, new ad groups and changes to campaigns "
+                               "and ad groups as a proposal to approve")
+    campaigns.add_argument("--plan", required=True)
+    campaigns.add_argument("--images", action="append", help="a creative, an image set or an image file; repeat")
+    campaigns.add_argument("--rationale", default="")
     image_set = sub.add_parser("image-set", help="download image assets as an image set for a plugin that makes images")
     image_set.add_argument("--assets", required=True)
     return root
@@ -40,8 +43,8 @@ def _command(name: str):
 
     module, function = {"fetch": ("fetch", "fetch"), "check-config": ("config", "check_config"),
                         "bid-budget-propose": ("bid_budget_propose", "bid_budget_propose"),
-                        "ad-text-propose": ("text_propose", "ad_text_propose"),
-                        "ad-images-propose": ("image_propose", "ad_images_propose"),
+                        "ads-propose": ("ads_propose", "ads_propose"),
+                        "campaign-propose": ("campaign_propose", "campaign_propose"),
                         "image-set": ("image_set", "image_set")}[name]
     return getattr(import_module(f"commands.{module}"), function)
 

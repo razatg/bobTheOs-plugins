@@ -15,11 +15,11 @@ The same account works with google-ads too: this plugin has its own accounts, si
 | `script --file <py>` | Run the agent's script; show the tables it hands to `gads.output` after the checks |
 | `bid-budget-propose --changes <csv or json>` | Save bid and budget changes as a proposal to approve |
 | `bid-budget-apply` | Make an approved bid and budget proposal live (only through `bob_make_live`) |
-| `ad-text-propose --changes <csv or json>` | Save headline and description edits (add, replace, take out) as a proposal; checks Google's limits and the account's protected names and exclusions |
-| `ad-text-apply` | Make an approved ad text proposal live (only through `bob_make_live`) |
+| `ads-propose --changes <csv or json> [--images <file>]...` | Save edits to ads' headlines, descriptions, images and videos (add, replace, take out) as one proposal; checks Google's rules and the account's, then Google checks it |
+| `ads-apply` | Make an approved ads proposal live (only through `bob_make_live`) |
+| `campaign-propose --plan <json> [--images <file>]...` | Save new campaigns, new ad groups and changes to campaigns and ad groups as one proposal; Google checks it |
+| `campaign-apply` | Make an approved campaign proposal live, one campaign at a time (only through `bob_make_live`) |
 | `image-set --assets <ids>` | Download chosen ad images as an image set, for a plugin that makes images |
-| `ad-images-propose --images <creative>` | Save image edits as a proposal: new images in place of what they were made from, or the edits given with `--changes` |
-| `ad-images-apply` | Make an approved ad images proposal live (only through `bob_make_live`) |
 
 ## The checks on every script
 

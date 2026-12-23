@@ -1,6 +1,6 @@
 """`image-set --assets <ids>`: download chosen image assets from Google and write them as an image set (Bob's handover
 format, kernel.handoff), for a plugin that makes images, such as Creative Studio. Each image's id is its asset id,
-so a creative made from the set names what it was made from and ad-images-propose can put it in their place.
+so a creative made from the set names what it was made from and ads-propose can put it in their place.
 Which images is the agent's choice, usually from a script."""
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ def image_set(args) -> None:
     path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
     print(f"{len(images)} images downloaded. Image set: {path.resolve()}")
     print("A plugin that makes images (Creative Studio's create-image --image-set <it>) works from it; then "
-          "ad-images-propose --images <the creative it made>.")
+          "ads-propose --images <the creative it made>.")
 
 
 def _download(row: dict, folder: Path, rows: list[dict]) -> dict:

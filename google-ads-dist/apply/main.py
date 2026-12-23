@@ -64,8 +64,8 @@ def account_profile(env: Mapping[str, str]) -> dict:
 
 
 def _kinds() -> dict[str, Callable]:
-    from . import ad_images, ad_text, bid_budget
-    return {"bid-budget": bid_budget.apply, "ad-text": ad_text.apply, "ad-images": ad_images.apply}
+    from . import ads, bid_budget, campaigns
+    return {"bid-budget": bid_budget.apply, "ads": ads.apply, "campaign": campaigns.apply}
 
 
 def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None, client=None) -> int:
@@ -89,8 +89,22 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None, cl
         print(f"nothing was sent: {exc}", file=sys.stderr)
         return 2
     report.write(receipts, complete, summary)
+    _note_change(env, receipts)
     print(summary)
     return 0 if complete else 2
+
+
+def _note_change(env: Mapping[str, str], receipts: list[dict]) -> None:
+    """Mark the account changed (raw/changed_at), so the next fetch pulls the account as it is now again. Marked
+    whenever anything was sent, live or not clear."""
+    folder = env.get("BOB_DATA_DIR", "")
+    if not folder or not any(item.get("status") in LIVE | {"pending"} for item in receipts):
+        return
+    import datetime as dt
+
+    path = Path(folder) / "raw" / "changed_at"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n")
 
 
 def plan_file(plan: dict, written: str) -> Path:

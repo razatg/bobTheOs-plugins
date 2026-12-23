@@ -6,7 +6,7 @@
 
 A daily query is pulled in pieces of at most 7 days, so one pull never makes a burst of rows. A window already
 pulled is pulled again only with --again (newer data wins when read). The datasets of the account as it is now
-(bid_budget_inputs, the creative inventories) and change_history are pulled again unless pulled today.
+(gads.data.CURRENT) and change_history are pulled again unless pulled today after the last change Bob made live.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from pathlib import Path
 from .errors import die
 from gads import account
 from gads.data import CURRENT, datasets, pulls
-from gads.paths import QUERIES, raw_dir, today
+from gads.paths import QUERIES, changed_at, raw_dir, today
 
 PIECE_DAYS = 7
 NOW = (*CURRENT, "change_history")   # the account as it is now: pulled again unless pulled today
@@ -74,7 +74,8 @@ def _pieces(query: str, start: dt.date, end: dt.date) -> list[tuple[dt.date, dt.
 
 def _pull(query: str, start: dt.date, end: dt.date, config: str, *, again: bool) -> None:
     same = [pull for pull in pulls(query) if pull.start == start and pull.end == end]
-    fresh = [pull for pull in same if pull.pulled_at.date() >= today()]
+    changed = changed_at()
+    fresh = [pull for pull in same if pull.pulled_at.date() >= today() and not (changed and pull.pulled_at < changed)]
     if (fresh if query in NOW else same) and not again:
         print(f"{query} {start}..{end}: already pulled ({same[0].pulled_at:%Y-%m-%d %H:%M}); --again pulls it anew")
         return

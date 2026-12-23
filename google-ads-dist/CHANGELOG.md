@@ -1,5 +1,21 @@
 # Changelog
 
+## 3
+
+- New: `campaign-propose` and `campaign-apply`. New app campaigns, new ad groups in campaigns the account has (each
+  with its ad), and changes to campaigns and ad groups: status, name, end date, locations, languages, conversion
+  goals. Places and languages can be names. New ones start paused unless the plan says otherwise. One campaign is
+  one request: all of it goes in or none of it.
+- `ads-propose` and `ads-apply` take the place of ad-text-* and ad-images-*: one proposal for any edit to an ad's
+  headlines, descriptions, images and videos. Videos are YouTube links.
+- Images come from anywhere the person gives them: image files, a creative or image set (accepted now), https links
+  or the account's assets. Each new line, image and video says whether the person gave it, the agent wrote it or a
+  plugin made it, and the proposal shows it.
+- Google checks every ads and campaign proposal (validate_only) before it is saved, so nothing is approved that
+  Google would refuse. These two commands need the person's own sign-in, as fetch does.
+- New datasets: campaign_setup, campaign_targeting, ad_group_inventory, creative_video_inventory. A pull of the
+  account as it is now counts as stale once a change goes live, so the next fetch pulls it again.
+
 ## 2
 
 - New: `named(table, "Mumbai", "Kochi")` finds rows by campaign, ad group or asset name. It finds text between

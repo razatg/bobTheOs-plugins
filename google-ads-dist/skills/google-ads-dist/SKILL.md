@@ -1,6 +1,6 @@
 ---
 name: google-ads-dist
-description: Use for any Google Ads app-campaign question - how the account, a network, a campaign group or a creative is doing, period comparisons, why a number moved, what was changed, and changes to bids, budgets, ad text and ad images. You pull the data and answer by writing a short Python script on it with the plugin's gads library.
+description: Use for any Google Ads app-campaign question - how the account, a network, a campaign group or a creative is doing, period comparisons, why a number moved, what was changed; changes to bids, budgets and ads (text, images, videos); new campaigns and ad groups, and their status, targeting and conversion goals. You pull the data and answer by writing a short Python script on it with the plugin's gads library.
 ---
 
 # Google Ads: pull, write a script, answer
@@ -48,8 +48,9 @@ output(by_campaign.head(5), "Top 5", part=True)         # a part (filtered, top 
 ## Datasets
 
 Daily ones (`*_daily`) load for any days pulled. Whole-period ones (`*_period`) sum a period inside Google, so they
-need a pull of exactly the period you load. `bid_budget_inputs`, `creative_text_inventory` and
-`creative_image_inventory` are the account as it is now: `latest(name)`, pulled today. `change_history` loads for a period pulled after the period ended.
+need a pull of exactly the period you load. `bid_budget_inputs`, `campaign_setup`, `campaign_targeting`,
+`ad_group_inventory` and the `creative_*_inventory` ones are the account as it is now: `latest(name)`, pulled today and
+after the last change made live (fetch pulls them again then). `change_history` loads for a period pulled after the period ended.
 
 | Dataset | Rows | Columns besides ids and names |
 |---|---|---|
@@ -67,6 +68,10 @@ need a pull of exactly the period you load. `bid_budget_inputs`, `creative_text_
 | creative_period, creative_headline_period, creative_description_period, creative_image_period, creative_video_period | asset | asset_text or image_url or video_id, performance_label, impressions, clicks, cost, installs, in_app_conversions |
 | creative_text_inventory | text asset x ad, now | ad_id, ad_status, asset_text, field_type (HEADLINE, DESCRIPTION), performance_label |
 | creative_image_inventory | image asset x ad, now | ad_id, ad_status, image_url, image_width, image_height, mime_type |
+| creative_video_inventory | video asset x ad, now | ad_id, ad_status, youtube_video_id, youtube_video_title |
+| campaign_setup | campaign, now | campaign_status, subtype, app_id, app_store, goal, target_cpa, target_roas, daily_budget, start_date_time, end_date_time, conversion_actions (ids joined by \|) |
+| campaign_targeting | location or language x campaign, now | criterion_type, negative, geo_target_constant, language_constant |
+| ad_group_inventory | ad group, now (paused ones too) | campaign_status, ad_group_status |
 | bid_budget_inputs | campaign, now | target_cpa, daily_budget, campaign_budget_id, bidding_strategy_type, status, and the last pull's metrics |
 | change_history | change | changed_at, user_email, change_resource_type, operation, campaign_id, changed_fields |
 
@@ -90,28 +95,74 @@ Agree the changes with the person, then `bid-budget-propose --changes <a CSV or 
 daily_budget, rationale>`. A script can save that CSV beside itself. It saves a proposal; it goes live only after the
 person approves it, with `bid-budget-apply` through `bob_make_live`. Live values are checked again then.
 
-## Changing ad text
+## What the person gives, in any form
 
-`ad-text-propose --changes <a CSV or JSON>` takes any edits to app ads' headlines and descriptions. Each row:
-`ad_id, field_type (HEADLINE or DESCRIPTION), old_text, new_text, rationale`. Empty old_text adds new_text; empty
-new_text takes old_text out; both replace. Which ads and what words are yours and the person's to decide;
-`copy_candidates.py` is one way to start.
+People give changes loosely: a spreadsheet in any layout, images in every size or one master, YouTube links, a
+description ("festive, mention the offer"). You turn it into the command's input; the commands never see the raw form.
 
-- It needs `creative_text_inventory` pulled today (`fetch --query creative_text_inventory`): the text each ad has.
-- It checks only Google's rules and the account's: headlines 1-30 characters, descriptions 1-90, 1 to 5 of each per
-  ad and none twice in one ad; a protected name in the old text stays in the new; excluded campaigns aren't touched.
-  One failing edit saves nothing: fix what it names and run it again.
-- Agree the edits with the person first. It goes live only after they approve it, with `ad-text-apply` through
-  `bob_make_live`; the live ads are checked again then.
+- **Read a spreadsheet with a script.** When a column is unclear (is "Copy 1" a headline or a description?), ask.
+- **Text the person didn't give:** write it from what they described and the text the campaign's ad groups have now
+  (`creative_text_inventory`), and show the drafts in the chat before proposing.
+- **Images:** use the sizes given as they are. An app ad takes landscape (1.91:1), square (1:1) and portrait (4:5);
+  for a shape that is missing, send the master to Creative Studio (an image set, then its `create-image`) for just
+  that shape. Pass every file with `--images` (a creative, an image set or an image file; repeat it), or give an https
+  link or `asset:<id>`.
+- **Videos** are YouTube links (public or unlisted) or `asset:<id>`. Nothing is uploaded.
+- **Say where each new line, image and video came from** with `source`: `given` (by the person), `written` (by you) or
+  `made` (by a plugin from what the person gave). The proposal shows it, so the person checks what you wrote.
+- Ask rather than guess what "top 20", "these campaigns" or "the theme" means, and list what you chose.
 
-## Changing ad images
+## Changing ads
 
-1. `fetch --query creative_image_inventory`: each ad's images today, with their size and address.
-2. Choose images with a script (for example from `creative_image_period`), or take the person's choice.
-3. `image-set --assets <asset ids>` downloads them as an image set. A plugin that makes images (Creative Studio's
-   `create-image --image-set <the file>`) works from it; its outputs keep the asset ids they were made from.
-4. `ad-images-propose --images <the creative it made>`: each ready image replaces the image it was made from, in every
-   ad that has it today. For other edits add `--changes` (`ad_id, old_asset_id, new_image, rationale`; empty
-   old_asset_id adds, empty new_image takes out). Checks: PNG or JPEG up to 5 MB, at most 20 images per ad, none twice,
-   excluded campaigns. Google checks the image's shape when it is uploaded.
-5. It goes live only after the person approves it, with `ad-images-apply` through `bob_make_live`.
+`ads-propose --changes <a CSV or JSON> [--images <file>]...` takes any edits to app ads. Each row: `ad_id, field
+(HEADLINE, DESCRIPTION, IMAGE or VIDEO), old, new, source, rationale`. Empty old adds new; empty new takes old out;
+both replace. For an image or video, old is its asset id in the ad. Which ads and what goes in them are yours and the
+person's to decide; `copy_candidates.py` is one way to start.
+
+- It needs today's `creative_text_inventory`, `creative_image_inventory` and `creative_video_inventory`.
+- It checks Google's rules and the account's (headlines 1-30 characters, descriptions 1-90, 1 to 5 of each, up to 20
+  images and 20 videos, none twice; PNG or JPEG up to 5 MB; protected names kept; excluded campaigns left alone), then
+  Google checks the whole thing without changing anything. One problem saves nothing: fix it and run it again.
+- To redo images from the ads' own: `image-set --assets <ids>`, Creative Studio's `create-image --image-set <it>`, then
+  `ads-propose --images <the creative it made>` with no `--changes` puts each new image where it was made from.
+- It goes live after the person approves it, with `ads-apply` through `bob_make_live`. New images and videos are made
+  once, then each ad is updated; an ad that changed since is held with its reason and the rest go ahead.
+
+## Creating and changing campaigns and ad groups
+
+`campaign-propose --plan <a JSON file or JSON> [--images <file>]...` takes new app campaigns, new ad groups in campaigns
+the account has, and changes to either. Pull `campaign_setup` and `ad_group_inventory` today first. A campaign or ad
+group is named by its id or its exact name.
+
+```json
+{"ad_groups": [{"campaign": "Bike - Pune - Installs", "name": "Christmas", "status": "PAUSED",
+                "ad": {"source": "written", "headlines": ["Christmas rides for less", "..."],
+                       "descriptions": [{"text": "...", "source": "given"}],
+                       "images": [{"image": "xmas-landscape.png", "source": "given"}, "asset:123"],
+                       "videos": [{"video": "https://youtu.be/...", "source": "given"}]}}],
+ "campaigns": [{"name": "Bike - Nashik - Installs", "type": "installs", "app_id": "...", "app_store": "google",
+                "goal": "OPTIMIZE_INSTALLS_TARGET_INSTALL_COST", "target_cpa": 35, "daily_budget": 2500,
+                "locations": ["Nashik"], "languages": ["en"], "conversion_actions": ["123"], "start": "2026-12-24",
+                "end": "", "status": "PAUSED", "ad_groups": [...]}],
+ "changes": [{"ad_group": "Christmas", "campaign": "Bike - Pune - Installs", "status": "PAUSED"},
+             {"campaign": "Bike - Pune - Installs", "end": "2027-01-02",
+              "locations": {"add": ["Nashik"], "remove": ["1007768"]}, "conversion_actions": ["123"]}]}
+```
+
+- **A campaign like another:** copy its settings from `campaign_setup` and `campaign_targeting` (ids work as they
+  are) and change what the person asked.
+- `goal` is one of Google's app goals: `OPTIMIZE_INSTALLS_TARGET_INSTALL_COST`, `OPTIMIZE_IN_APP_CONVERSIONS_TARGET_
+  INSTALL_COST`, `OPTIMIZE_IN_APP_CONVERSIONS_TARGET_CONVERSION_COST` (these need `target_cpa`),
+  `OPTIMIZE_RETURN_ON_ADVERTISING_SPEND` (`target_roas`), or the `..._WITHOUT_...` ones (no target).
+- Places and languages can be names: Google looks them up, and a name that is more than one place stops with the
+  choices, to give as an id. A change takes the ad group's campaign for locations, languages and end dates.
+- New campaigns and ad groups start PAUSED unless the plan says ENABLED. Ad groups have no end date: after a seasonal
+  ad group, propose pausing it, and say so when you propose it.
+- **A theme over many campaigns:** for a time-limited theme, a new ad group beside the current one (paused at the end,
+  the old one back on) keeps both its results and the way back clean; editing the ads in place (`ads-propose`) suits a
+  lasting change. Ask the person which they mean when it isn't clear.
+- It checks names (no second campaign or ad group of the same name), the account's excluded campaigns and each ad's
+  text and media, then Google checks the whole plan. The page shows the new daily spend and what starts on.
+- It goes live after the person approves it, with `campaign-apply` through `bob_make_live`: one campaign at a time,
+  all of it or none. A retry takes what is already there as made.
+

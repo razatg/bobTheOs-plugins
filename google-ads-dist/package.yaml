@@ -1,12 +1,13 @@
 name: google-ads-dist
-version: 2                 # this plugin's release; each release has a CHANGELOG.md entry
+version: 3                 # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.3
 owner: engineering
 use_when: >-
   Google Ads app-campaign performance, any question about it: period comparisons, why a number moved, campaign
-  segments, networks, creatives, change history, and changes to bids, budgets, ad text and ad images. The agent
-  pulls the data and writes a short script on it with the plugin's library; changes go live after approval.
-writes: bid-budget, ad-text, ad-images
+  segments, networks, creatives, change history; changes to bids, budgets and ads (text, images, videos); new
+  campaigns and ad groups, and their status, targeting and conversion goals. The agent pulls the data and writes a
+  short script on it with the plugin's library; changes go live after approval.
+writes: bid-budget, ads, campaign
 sign_in:                   # each user's own Google sign-in (kernel.identity.sign_in); runs get their own
   oauth2:
     authorize_url: https://accounts.google.com/o/oauth2/v2/auth
@@ -67,17 +68,18 @@ resource_settings:           # per Google Ads account, on the client's PLUGINS t
     min: 0
     default: 14
 network: [googleads.googleapis.com, oauth2.googleapis.com, tpc.googlesyndication.com]   # the last: ad images
+# ads-propose and campaign-propose also download images from https links the person gives
 ledger:                      # the type of a post whose turn ran the command
   bid-budget-propose: proposal
-  ad-text-propose: proposal
-  ad-images-propose: proposal
+  ads-propose: proposal
+  campaign-propose: proposal
 timeout: 1800
 python: pyproject.toml       # garf-executors, garf-google-ads, google-ads, pandas, pinned
 test: python -m unittest discover -s tests -t .
-proposals: [bid-budget, ad-text, ad-images]
+proposals: [bid-budget, ads, campaign]
 produces: [analysis, proposal, image-set]
 inputs: []
-accepts: [creative]         # a creative's ready images, for ad-images-propose
+accepts: [creative, image-set]   # images for ads-propose and campaign-propose
 commands:                    # each: what it runs, what it does, the --options it takes
   fetch:
     run: python run.py fetch
@@ -133,24 +135,6 @@ commands:                    # each: what it runs, what it does, the --options i
   bid-budget-apply:
     run: python -m apply bid-budget
     about: Make an approved bid and budget proposal live; runs only through bob_make_live
-  ad-text-propose:
-    run: python run.py ad-text-propose
-    about: Save headline and description edits as a proposal to approve. Each edit adds, replaces or takes out one
-      text of one ad. It fills in each ad from today's creative_text_inventory pull and checks Google's limits
-      (headlines 30 characters, descriptions 90, 1-5 of each per ad, none twice) and the account's protected names
-      and excluded campaigns; one failing edit saves nothing. Changes nothing in Google Ads
-    args:
-      changes:
-        type: text
-        about: 'the edits: a CSV or JSON file, or JSON. Each row: ad_id, field_type (HEADLINE or DESCRIPTION),
-          old_text, new_text (old_text empty: add; new_text empty: take out; both: replace), optionally rationale'
-        required: true
-      rationale:
-        type: text
-        about: why, for edits that carry no rationale of their own
-  ad-text-apply:
-    run: python -m apply ad-text
-    about: Make an approved ad text proposal live; runs only through bob_make_live
   image-set:
     run: python run.py image-set
     needs: network
@@ -161,23 +145,54 @@ commands:                    # each: what it runs, what it does, the --options i
         type: text
         about: the image asset ids, separated by commas, from today's creative_image_inventory pull
         required: true
-  ad-images-propose:
-    run: python run.py ad-images-propose
-    about: Save image edits as a proposal to approve. Each edit adds, replaces or takes out one image of one ad; new
-      images come from a creative file. Without --changes, each ready image of the creative replaces the images it
-      was made from in every ad that has them today. Checks PNG or JPEG up to 5 MB, at most 20 images per ad, none
-      twice, and excluded campaigns; one failing edit saves nothing. Changes nothing in Google Ads
+  ads-propose:
+    run: python run.py ads-propose
+    needs: network
+    about: Save edits to app ads as one proposal to approve - headlines, descriptions, images and videos, each one
+      added, replaced or taken out. It reads each ad from today's creative inventories, checks Google's rules
+      (headlines 30 characters, descriptions 90, 1-5 of each, up to 20 images and 20 videos, none twice; images PNG
+      or JPEG up to 5 MB) and the account's (protected names, excluded campaigns), then has Google check the whole
+      thing without changing anything. One problem saves nothing. Needs your own Google sign-in
     args:
-      images:
-        type: text
-        about: a creative file (Bob's handover format) with the new images
       changes:
         type: text
-        about: 'the edits: a CSV or JSON file, or JSON. Each row: ad_id, old_asset_id, new_image (a file of the
-          creative), optionally rationale (old_asset_id empty: add; new_image empty: take out; both: replace)'
+        about: 'the edits: a CSV or JSON file, or JSON. Each row: ad_id, field (HEADLINE, DESCRIPTION, IMAGE or
+          VIDEO), old, new (old empty: add; new empty: take out; both: replace), source of anything new (given, written
+          or made), optionally rationale. An image is a file given with --images, an https link or asset:<id>; a
+          video is a YouTube link or asset:<id>. Without it, a creative given with --images replaces what each of
+          its images was made from'
+      images:
+        type: text
+        about: a creative or image set (from a plugin such as Creative Studio) or an image file; give it again for
+          more
       rationale:
         type: text
         about: why, for edits that carry no rationale of their own
-  ad-images-apply:
-    run: python -m apply ad-images
-    about: Make an approved ad images proposal live; runs only through bob_make_live
+  ads-apply:
+    run: python -m apply ads
+    about: Make an approved ads proposal live; runs only through bob_make_live
+  campaign-propose:
+    run: python run.py campaign-propose
+    needs: network
+    about: Save new app campaigns, new ad groups (each with its ad) and changes to campaigns and ad groups (status,
+      name, end date, locations, languages, conversion goals) as one proposal to approve. Finds campaigns and ad
+      groups by id or exact name in today's campaign_setup and ad_group_inventory pulls, looks up place and language
+      names with Google, checks the account's rules, then has Google check the whole thing without changing
+      anything. New campaigns and ad groups start paused unless the plan says ENABLED. Needs your own Google sign-in
+    args:
+      plan:
+        type: text
+        about: 'a JSON file or JSON: {"campaigns": [...], "ad_groups": [...], "changes": [...]} - the format is in the
+          skill (Creating and changing campaigns and ad groups)'
+        required: true
+      images:
+        type: text
+        about: a creative or image set (from a plugin such as Creative Studio) or an image file; give it again for
+          more
+      rationale:
+        type: text
+        about: why, for the whole plan
+  campaign-apply:
+    run: python -m apply campaign
+    about: Make an approved campaign proposal live, one campaign at a time, all of a campaign's items or none;
+      runs only through bob_make_live

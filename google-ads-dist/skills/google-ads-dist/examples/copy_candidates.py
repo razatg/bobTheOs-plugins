@@ -1,8 +1,8 @@
 """One way to find text to change: live LOW headlines and descriptions with enough impressions, with their ad group's
 BEST and GOOD text of the same kind. Needs creative_text_inventory pulled today and creative_asset_daily for the
 account's creative lookback.
-Run: script --file copy_candidates.py. Then agree the edits with the person and save them as a CSV of ad_id,
-field_type, old_text, new_text, rationale (one row per ad) for ad-text-propose --changes."""
+Run: script --file copy_candidates.py. Then agree the edits with the person and save them as a CSV of ad_id, field,
+old, new, source, rationale (one row per ad) for ads-propose --changes."""
 
 from gads import account, add_ratios, latest, load, output, periods
 
