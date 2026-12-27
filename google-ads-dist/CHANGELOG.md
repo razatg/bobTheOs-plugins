@@ -1,5 +1,17 @@
 # Changelog
 
+## 4
+
+- An ad edit sends Google only the parts it changes: a description edit leaves the ad's headlines, images and videos
+  as they are. Rewriting every part of hundreds of ads at once made Google refuse them all as conflicting
+  (CONCURRENT_MODIFICATION).
+- `ads-propose` needs only today's pull of what the edits touch (a text edit needs no image or video pull), and
+  `campaign-propose` needs `ad_group_inventory` only when the plan adds or changes an ad group. When pulls are
+  missing, one message names them all.
+- Every apply step (ads, campaigns, bids and budgets) sends changes in batches of 100, one after another, and sends
+  again, waiting 2, 4 then 8 seconds, what Google refuses with an error that says to try again. What it still
+  refuses is marked failed, so approving the proposal again sends only that.
+
 ## 3
 
 - New: `campaign-propose` and `campaign-apply`. New app campaigns, new ad groups in campaigns the account has (each

@@ -12,9 +12,9 @@ from google.oauth2.credentials import Credentials
 class Refused(Exception):
     """Google's refusal, shaped as GoogleAdsException is: a failure with errors naming operations."""
 
-    def __init__(self, indexes, text="refused"):
+    def __init__(self, indexes, text="refused", code="test: REFUSED"):
         super().__init__(text)
-        self.failure = NS(errors=[NS(message=f"{text} {index}", error_code="test: REFUSED", location=NS(
+        self.failure = NS(errors=[NS(message=f"{text} {index}", error_code=code, location=NS(
             field_path_elements=[NS(field_name="mutate_operations", index=index)])) for index in indexes])
 
 
@@ -22,7 +22,7 @@ class Service:
     def __init__(self, tables=None):
         self.tables = tables or {}
         self.requests = []
-        self.refuse = None        # a function(request) -> indexes to refuse, or None
+        self.refuse = None        # a function(request) -> indexes to refuse (or (indexes, error code)), or None
         self.no_answer = False
         self.next_id = 9000
 
@@ -34,7 +34,8 @@ class Service:
         self.requests.append(request)
         refused = self.refuse(request) if self.refuse else None
         if refused:
-            raise Refused(refused)
+            indexes, code = refused if isinstance(refused, tuple) else (refused, "test: REFUSED")
+            raise Refused(indexes, code=code)
         if self.no_answer and not request.validate_only:
             raise ConnectionError("connection reset")
         responses = []

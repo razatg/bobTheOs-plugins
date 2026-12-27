@@ -362,17 +362,18 @@ def _assets(client, account: str, found: dict[str, dict]) -> tuple[dict[str, str
         return {}, ""
     operations, temporary = mutations.asset_operations(client, account, found, mutations.TempIds())
     try:
-        return mutations.created(mutations.mutate(client, account, operations), operations, temporary), ""
+        return mutations.created(mutations.retrying(lambda: mutations.mutate(client, account, operations)),
+                                 operations, temporary), ""
     except Exception as exc:
         return {}, f"creating the images and videos: {mutations.message(exc)}"
 
 
 def _send(client, account: str, unit: list[tuple[int, dict]], names: dict[str, str]) -> dict[int, dict]:
-    """One campaign's items in one request: all or nothing."""
+    """One campaign's items in one request: all or nothing, sent again when Google says to try again."""
     pairs = unit_operations(client, account, unit, names, mutations.TempIds())
     at = dt.datetime.now(dt.timezone.utc).isoformat()
     try:
-        response = mutations.mutate(client, account, [operation for operation, _ in pairs])
+        response = mutations.retrying(lambda: mutations.mutate(client, account, [operation for operation, _ in pairs]))
     except Exception as exc:
         if getattr(exc, "failure", None) is None:   # no answer from Google: it may or may not be made
             return {i: _receipt(i, item, "pending", error="Google Ads gave no clear answer; check the campaign: "

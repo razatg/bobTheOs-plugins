@@ -16,7 +16,7 @@ from apply.campaigns import GOALS, media_refs, unit_operations
 from apply.main import ApplyError
 from apply.mutations import media
 from gads import account
-from gads.data import LoadError, latest
+from gads.data import LoadError, latest_all
 
 from . import campaign_plan, dry_run
 from .edits import stop_if
@@ -32,8 +32,10 @@ def campaign_propose(args) -> None:
     plan = _plan(args.plan)
     try:
         given_media = Media(args.images)
-        known = campaign_plan.Account(latest("campaign_setup").to_dict("records"),
-                                      latest("ad_group_inventory").to_dict("records"),
+        pulled = latest_all(_pulls(plan))
+        known = campaign_plan.Account(pulled["campaign_setup"].to_dict("records"),
+                                      pulled["ad_group_inventory"].to_dict("records")
+                                      if "ad_group_inventory" in pulled else [],
                                       {str(item) for item in account.goals().get("excluded_entities", [])})
     except (ApplyError, LoadError) as exc:
         die(str(exc))
@@ -49,6 +51,14 @@ def campaign_propose(args) -> None:
               proposal={"kind": "campaign", "customer_id": account.customer_id(), "changes": found,
                         "files": sorted(given_media.files), "image_sha256": given_media.digests})
     print(body)
+
+
+def _pulls(plan: dict) -> list[str]:
+    """The pulls this plan needs: the campaigns always; the ad groups only when it adds or changes one."""
+    changes = plan.get("changes") if isinstance(plan, dict) else None
+    groups = isinstance(plan, dict) and (plan.get("ad_groups") or any(
+        isinstance(change, dict) and change.get("ad_group") for change in changes or []))
+    return ["campaign_setup", *(["ad_group_inventory"] if groups else [])]
 
 
 def _plan(value: str) -> dict:

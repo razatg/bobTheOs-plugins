@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from . import mutations
 from .guards import changed_fields, read_live_state, validate_plan
 from .main import Report, summary_table
 
@@ -102,64 +103,27 @@ def _operations(client, account: str, changes: list[dict], denied: dict, retry, 
 
 def _mutate_checkpointed(mutate, account: str, operations: list, prior: list[dict], report: Report,
                          client) -> list[dict]:
-    """Report intent before the request; an ambiguous response stays pending, which Bob records as unknown."""
+    """Report intent before the request, then send the changes a batch at a time, retrying what Google says to
+    (mutations.send). One with no clear answer stays pending, which Bob records as unknown."""
     keys = {(cid, field) for _, cid, field, _, _ in operations}
     kept = [receipt for receipt in prior if (receipt.get("campaign_id"), receipt.get("field")) not in keys]
     pending = [{"campaign": name, "campaign_id": cid, "field": field, "value": value, "status": "pending"}
                for name, cid, field, value, _ in operations]
     report.write(kept + pending)
-    try:
-        response = mutate(request={"customer_id": account, "operations": [op for *_, op in operations],
-                                   "partial_failure": True})
-        _record(response, operations, pending, client)
-    except Exception as exc:   # anything not proven sent or rejected stays pending
-        rejected = _rejected(exc)
-        for receipt in pending:
-            receipt.update(status="error" if rejected else "pending", error=str(exc))
+    made, refused, unknown = mutations.send(
+        client, lambda batch: mutate(request={"customer_id": account, "operations": batch, "partial_failure": True}),
+        [operation for *_, operation in operations])
+    at = dt.datetime.now(dt.timezone.utc).isoformat()
+    for index, (receipt, (*_, operation)) in enumerate(zip(pending, operations)):
+        named = getattr(made.get(index), "resource_name", None)
+        if index in refused:
+            receipt.update(status="error", error=refused[index])
+        elif index in unknown:
+            receipt.update(status="pending", error=unknown[index])
+        elif named != operation.update.resource_name:
+            receipt.update(status="pending", error="Google's answer did not name this campaign; check it")
+        else:
+            receipt.update(status="ok", resource=named, executed_at=at)
     receipts = kept + pending
     report.write(receipts)
     return receipts
-
-
-def _record(response, operations: list, pending: list[dict], client) -> None:
-    returned = list(response.results)
-    if len(returned) != len(operations):
-        raise ValueError("mutation result count did not match the request")
-    failures = _partial_failures(response, len(operations), client)
-    for index, (receipt, result, (*_, operation)) in enumerate(zip(pending, returned, operations)):
-        if index in failures:
-            receipt.update(status="error", error="; ".join(failures[index]))
-            continue
-        if result.resource_name != operation.update.resource_name:
-            raise ValueError("mutation resource did not match the request")
-        receipt.update(status="ok", resource=result.resource_name,
-                       executed_at=dt.datetime.now(dt.timezone.utc).isoformat())
-
-
-def _partial_failures(response, count: int, client) -> dict[int, list[str]]:
-    status = getattr(response, "partial_failure_error", None)
-    if not status or not int(status.code):
-        return {}
-    if not status.details:
-        raise ValueError("partial failure could not be mapped; reconcile live state")
-    failure_type = type(client.get_type("GoogleAdsFailure"))
-    failures: dict[int, list[str]] = {}
-    for detail in status.details:
-        failure = (failure_type.deserialize(detail.value) if hasattr(failure_type, "deserialize")
-                   else failure_type.FromString(detail.value))
-        for error in failure.errors:
-            indexes = [int(e.index) for e in error.location.field_path_elements if e.field_name == "operations"]
-            if not indexes or not 0 <= indexes[0] < count:
-                raise ValueError("partial failure lacks an operation identity; reconcile live state")
-            failures.setdefault(indexes[0], []).append(str(error.message))
-    if not failures:
-        raise ValueError("partial failure has no operation details; reconcile live state")
-    return failures
-
-
-def _rejected(exc: Exception) -> bool:
-    try:
-        from google.ads.googleads.errors import GoogleAdsException  # type: ignore
-    except ImportError:
-        return False
-    return isinstance(exc, GoogleAdsException)

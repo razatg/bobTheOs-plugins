@@ -119,7 +119,9 @@ description ("festive, mention the offer"). You turn it into the command's input
 both replace. For an image or video, old is its asset id in the ad. Which ads and what goes in them are yours and the
 person's to decide; `copy_candidates.py` is one way to start.
 
-- It needs today's `creative_text_inventory`, `creative_image_inventory` and `creative_video_inventory`.
+- It needs today's pull of what the edits touch: `creative_text_inventory` for headlines and descriptions,
+  `creative_image_inventory` for images, `creative_video_inventory` for videos. If any is missing it names them all.
+- Only the parts an edit touches are sent: a description edit leaves the ad's headlines, images and videos as they are.
 - It checks Google's rules and the account's (headlines 1-30 characters, descriptions 1-90, 1 to 5 of each, up to 20
   images and 20 videos, none twice; PNG or JPEG up to 5 MB; protected names kept; excluded campaigns left alone), then
   Google checks the whole thing without changing anything. One problem saves nothing: fix it and run it again.
@@ -131,7 +133,8 @@ person's to decide; `copy_candidates.py` is one way to start.
 ## Creating and changing campaigns and ad groups
 
 `campaign-propose --plan <a JSON file or JSON> [--images <file>]...` takes new app campaigns, new ad groups in campaigns
-the account has, and changes to either. Pull `campaign_setup` and `ad_group_inventory` today first. A campaign or ad
+the account has, and changes to either. Pull `campaign_setup` today first, and `ad_group_inventory` too when the plan
+adds or changes an ad group. A campaign or ad
 group is named by its id or its exact name.
 
 ```json
@@ -165,4 +168,7 @@ group is named by its id or its exact name.
   text and media, then Google checks the whole plan. The page shows the new daily spend and what starts on.
 - It goes live after the person approves it, with `campaign-apply` through `bob_make_live`: one campaign at a time,
   all of it or none. A retry takes what is already there as made.
+- Every apply step sends changes a batch at a time and sends again, after a short wait, what Google refuses with
+  "try again" (another change to the same thing at that moment, or a passing fault). What it still refuses is marked
+  failed, so approving the same proposal again sends only that.
 

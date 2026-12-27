@@ -105,6 +105,27 @@ class ProposeTests(Account):
         self.assertEqual([h.text for h in update.app_ad.headlines], ["Christmas rides for less", "Book a bike"])
         self.assertEqual(len(update.app_ad.images), 2)
 
+    def test_a_text_edit_needs_only_the_text_pull_and_sends_only_that_text(self):
+        for query in ("creative_image_inventory", "creative_video_inventory"):
+            for path in (self.data / "raw" / query).glob("*.csv"):
+                path.unlink()
+        saved, _ = self.run_propose([{"ad_id": "100", "field": "DESCRIPTION", "old": "Rides in minutes",
+                                      "new": "Festive rides in minutes", "source": "written"}])
+        self.assertEqual(len(saved["proposal"]["changes"]), 1)
+        update = self.service.requests[0].mutate_operations[0].ad_operation
+        self.assertEqual(list(update.update_mask.paths), ["app_ad.descriptions"])
+        self.assertEqual(len(update.update.app_ad.images), 0)
+
+    def test_every_missing_pull_is_named_at_once(self):
+        for query in ("creative_text_inventory", "creative_image_inventory"):
+            for path in (self.data / "raw" / query).glob("*.csv"):
+                path.unlink()
+        saved, err = self.run_propose([
+            {"ad_id": "100", "field": "HEADLINE", "old": "", "new": "Merry rides", "source": "written"},
+            {"ad_id": "100", "field": "IMAGE", "old": "", "new": "asset:702", "source": "given"}])
+        self.assertIsNone(saved)
+        self.assertIn("fetch --query creative_image_inventory, fetch --query creative_text_inventory", err)
+
     def test_new_text_without_where_it_came_from_saves_nothing(self):
         saved, err = self.run_propose([{"ad_id": "100", "field": "HEADLINE", "old": "", "new": "Merry rides"}])
         self.assertIsNone(saved)
@@ -192,6 +213,33 @@ class ApplyTests(Account):
                       "source": "written"}
             receipts, _, _ = ads.apply(fake.client(service), self.plan([change]), self.profile, Reports())
             self.assertEqual(receipts[0]["status"], status)
+
+    def test_google_saying_try_again_is_retried_and_many_ads_go_in_batches(self):
+        service = fake.Service({"ad_group_ad": [live_ad(n, ["A", "B"], ["D"], ["701"]) for n in range(1000, 1250)]})
+        service.refuse = lambda request: ([0, 1], "database_error: CONCURRENT_MODIFICATION") \
+            if len(service.requests) == 1 else None
+        changes = [{"ad_id": str(n), "field": "DESCRIPTION", "action": "add", "old": "", "new": "E",
+                    "source": "written"} for n in range(1000, 1250)]
+        with mock.patch("apply.mutations.time.sleep") as wait:
+            receipts, complete, _ = ads.apply(fake.client(service), self.plan(changes), self.profile, Reports())
+        self.assertTrue(complete)
+        self.assertEqual([len(r.mutate_operations) for r in service.sent()], [100, 100, 100, 50])
+        wait.assert_called_once_with(2)
+        self.assertEqual({r["status"] for r in receipts}, {"ok"})
+        self.assertEqual(list(service.sent()[0].mutate_operations[0].ad_operation.update_mask.paths),
+                         ["app_ad.descriptions"])
+
+    def test_what_google_keeps_refusing_fails_after_the_retries_and_other_refusals_are_not_retried(self):
+        for code, tries in (("database_error: CONCURRENT_MODIFICATION", 4), ("test: REFUSED", 1)):
+            service = fake.Service({"ad_group_ad": [live_ad(100, ["A", "B"], ["D"])]})
+            service.refuse = lambda request, code=code: ([0], code)
+            change = {"ad_id": "100", "field": "DESCRIPTION", "action": "add", "old": "", "new": "E",
+                      "source": "written"}
+            with mock.patch("apply.mutations.time.sleep"):
+                receipts, _, _ = ads.apply(fake.client(service), self.plan([change]), self.profile, Reports())
+            self.assertEqual(len(service.sent()), tries)
+            self.assertEqual(receipts[0]["status"], "failed")
+            self.assertIn(code, receipts[0]["error"])
 
     def test_an_image_changed_after_approval_sends_nothing(self):
         service = fake.Service({"ad_group_ad": [live_ad(100, ["A", "B"], ["D"])]})

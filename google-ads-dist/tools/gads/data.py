@@ -101,6 +101,21 @@ def latest(dataset: str):
     return frame
 
 
+def latest_all(datasets: list[str]) -> dict:
+    """latest() of each dataset, by name; when any can't be used, one LoadError naming every one that can't."""
+    found, problems = {}, []
+    for dataset in dict.fromkeys(datasets):
+        try:
+            found[dataset] = latest(dataset)
+        except LoadError as exc:
+            problems.append(str(exc).split(": run fetch", 1)[0])
+    if problems:
+        names = [dataset for dataset in dict.fromkeys(datasets) if dataset not in found]
+        raise LoadError("; ".join(problems) + ": run " + ", ".join(f"fetch --query {name}" for name in names)
+                        + ", then this again")
+    return found
+
+
 def inventory():
     """What is pulled for this account: one row per pull (query, start, end, pulled_at), newest first."""
     import pandas as pd

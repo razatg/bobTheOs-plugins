@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from collections import defaultdict
 from itertools import count
+from types import SimpleNamespace
 
 from .main import ApplyError, plan_file
 
@@ -18,6 +20,11 @@ JPEG_FRAMES = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD,
 YOUTUBE = re.compile(r"^(?:https?://)?(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/|live/)|"
                      r"youtu\.be/)([A-Za-z0-9_-]{11})")
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+# Google's errors that say "try again": another change to the same thing at that moment, or a passing fault.
+RETRYABLE = ("CONCURRENT_MODIFICATION", "TRANSIENT_ERROR", "INTERNAL_ERROR", "RESOURCE_TEMPORARILY_EXHAUSTED",
+             "DEADLINE_EXCEEDED")
+BATCH = 100       # operations per request when each stands alone, well inside Google's limits
+RETRIES = 3       # more tries for what Google refused with a retryable error, waiting 2, 4 then 8 seconds
 
 
 class TempIds:
@@ -130,6 +137,78 @@ def mutate(client, account: str, operations: list, *, validate_only: bool = Fals
     return client.get_service("GoogleAdsService").mutate(request=request)
 
 
+def retryable(reason: str) -> bool:
+    """Whether Google refused it with an error that says to try again."""
+    return any(code in reason for code in RETRYABLE)
+
+
+def send(client, call, operations: list, *, wait=None) -> tuple[dict[int, object], dict[int, str], dict[int, str]]:
+    """Send operations that each stand alone (partial failure), a batch at a time, one batch after another.
+    `call(batch)` sends one batch and returns Google's response. What Google refuses with an error worth retrying
+    goes again, up to RETRIES times. Returns, by operation number: Google's result for each one made, why each was
+    refused, and why each is unknown (no clear answer: it may have been made)."""
+    made: dict[int, object] = {}
+    refused: dict[int, str] = {}
+    unknown: dict[int, str] = {}
+    for start in range(0, len(operations), BATCH):
+        todo = list(range(start, min(start + BATCH, len(operations))))
+        for attempt in range(RETRIES + 1):
+            ok, failed, unclear = _attempt(client, call, operations, todo)
+            made.update(ok)
+            refused.update(failed)
+            unknown.update(unclear)
+            todo = [index for index, reason in failed.items() if retryable(reason)] if attempt < RETRIES else []
+            if not todo:
+                break
+            for index in todo:
+                refused.pop(index)
+            (wait or time.sleep)(2 ** (attempt + 1))
+    return made, refused, unknown
+
+
+def _attempt(client, call, operations: list, todo: list[int]):
+    """One request for these operations: (results made, refused, unknown), each by operation number."""
+    try:
+        response = call([operations[index] for index in todo])
+    except Exception as exc:
+        if getattr(exc, "failure", None) is None:     # no answer from Google: each may or may not be made
+            return {}, {}, {index: message(exc) for index in todo}
+        return {}, _refused_whole(client, exc, todo), {}
+    return _answered(client, response, todo)
+
+
+def _refused_whole(client, exc, todo: list[int]) -> dict[int, str]:
+    """Google refused the request as a whole, so none of it was made: each one's reason, or the request's."""
+    mapped, unmapped = rejected(client, exc)
+    other = "; ".join(unmapped or sorted(set(mapped.values()))) or message(exc)
+    return {index: mapped.get(position, other) for position, index in enumerate(todo)}
+
+
+def _answered(client, response, todo: list[int]):
+    """Google's answer to a request where each operation stands alone."""
+    mapped, unmapped = rejected(client, response)
+    failed = {todo[position]: reason for position, reason in mapped.items() if position < len(todo)}
+    if unmapped:                                       # an error Google tied to no operation: the rest are unclear
+        return {}, failed, {index: "; ".join(unmapped) for index in todo if index not in failed}
+    results = list(getattr(response, "mutate_operation_responses", None) or getattr(response, "results", None) or [])
+    return {index: results[position] if position < len(results) else None
+            for position, index in enumerate(todo) if index not in failed}, failed, {}
+
+
+def retrying(send_once, *, wait=None):
+    """send_once() for a request that is all or nothing, sent again while Google refuses it only with errors
+    worth retrying (at most RETRIES more times); any other refusal or no answer is raised as it came."""
+    for attempt in range(RETRIES + 1):
+        try:
+            return send_once()
+        except Exception as exc:
+            failure = getattr(exc, "failure", None)
+            reasons = [str(getattr(error, "error_code", "")) for error in getattr(failure, "errors", None) or []]
+            if attempt == RETRIES or not reasons or not all(retryable(reason) for reason in reasons):
+                raise
+            (wait or time.sleep)(2 ** (attempt + 1))
+
+
 def created(response, operations: list, names: dict[str, str]) -> dict[str, str]:
     """The real resource names of the assets a request created, by ref."""
     temporary = {name: ref for ref, name in names.items()}
@@ -149,7 +228,7 @@ def rejected(client, error_or_response) -> tuple[dict[int, str], list[str]]:
     for error in _errors(client, error_or_response):
         location = getattr(error, "location", None)
         index = next((int(getattr(e, "index", 0)) for e in getattr(location, "field_path_elements", []) or []
-                      if getattr(e, "field_name", "") == "mutate_operations"), None)
+                      if getattr(e, "field_name", "") in ("mutate_operations", "operations")), None)
         detail = str(getattr(error, "message", "Google Ads rejected it"))
         code = str(getattr(error, "error_code", "") or "").replace("\n", " ").strip()
         detail += f" [{code}]" if code else ""
@@ -168,7 +247,11 @@ def _errors(client, found) -> list:
     if not status or not int(getattr(status, "code", 0) or 0):
         return []
     failure_type = type(client.get_type("GoogleAdsFailure"))
-    return [error for detail in getattr(status, "details", []) for error in failure_type.deserialize(detail.value).errors]
+    errors = [error for detail in getattr(status, "details", []) or []
+              for error in failure_type.deserialize(detail.value).errors]
+    # A failure with no errors in it names no change: an error tied to no operation, so the rest stay unclear.
+    return errors or [SimpleNamespace(message="Google Ads reported a failure it tied to no change", location=None,
+                                      error_code="")]
 
 
 def message(exc: Exception) -> str:

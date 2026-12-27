@@ -96,7 +96,8 @@ def edit(ad: dict[str, list[str]], changes: list[dict]) -> tuple[dict[str, list[
             values[values.index(old)] = new
         else:
             values.remove(old)
-    return after, errors + [error for field, values in after.items() for error in _count_errors(field, values)]
+    touched = {str(change.get("field")) for change in changes} & set(FIELDS)   # parts left as they are aren't judged
+    return after, errors + [error for field in FIELDS if field in touched for error in _count_errors(field, after[field])]
 
 
 def _count_errors(field: str, values: list[str]) -> list[str]:
@@ -111,30 +112,41 @@ def _count_errors(field: str, values: list[str]) -> list[str]:
 
 def new_media(after: dict[str, list[str]]) -> set[str]:
     """The refs of images and videos an ad gets that the account doesn't have yet."""
-    return {value for field in ("IMAGE", "VIDEO") for value in after[field] if not value.isdigit()}
+    return {value for field in ("IMAGE", "VIDEO") for value in after.get(field, []) if not value.isdigit()}
+
+
+def changed_parts(after: dict[str, list[str]], changes: list[dict]) -> dict[str, list[str]]:
+    """Only the parts of an ad its changes touch: the rest are not sent, so they stay as they are in Google."""
+    touched = {str(change.get("field")) for change in changes}
+    return {field: values for field, values in after.items() if field in touched}
+
+
+_PARTS = {"HEADLINE": ("headlines", "app_ad.headlines", "AdTextAsset"),
+          "DESCRIPTION": ("descriptions", "app_ad.descriptions", "AdTextAsset"),
+          "IMAGE": ("images", "app_ad.images", "AdImageAsset"),
+          "VIDEO": ("youtube_videos", "app_ad.youtube_videos", "AdVideoAsset")}
 
 
 def ad_operation(client, account: str, ad_id: str, after: dict[str, list[str]], names: dict[str, str]):
-    """A MutateOperation setting the ad's headlines, descriptions, images and videos to `after`."""
+    """A MutateOperation setting only the parts of the ad in `after` (changed_parts): the rest stay as they are."""
     from google.protobuf.field_mask_pb2 import FieldMask  # type: ignore
 
     operation = client.get_type("MutateOperation")
     update = operation.ad_operation.update
     update.resource_name = f"customers/{account}/ads/{ad_id}"
     app_ad = update.app_ad
-    for target, values, kind in ((app_ad.headlines, after["HEADLINE"], "AdTextAsset"),
-                                 (app_ad.descriptions, after["DESCRIPTION"], "AdTextAsset"),
-                                 (app_ad.images, after["IMAGE"], "AdImageAsset"),
-                                 (app_ad.youtube_videos, after["VIDEO"], "AdVideoAsset")):
-        for value in values:
+    mask = FieldMask()
+    for field, (target, path, kind) in _PARTS.items():
+        if field not in after:
+            continue
+        for value in after[field]:
             item = client.get_type(kind)
             if kind == "AdTextAsset":
                 item.text = value
             else:
                 item.asset = mutations.resource(account, value, names)
-            target.append(item)
-    mask = FieldMask()
-    mask.paths.extend(["app_ad.descriptions", "app_ad.headlines", "app_ad.images", "app_ad.youtube_videos"])
+            getattr(app_ad, target).append(item)
+        mask.paths.append(path)
     operation.ad_operation.update_mask.CopyFrom(mask)
     return operation
 
@@ -199,7 +211,7 @@ def _checked(waiting: list[tuple[int, dict]], live: dict[str, dict], profile: di
             failed.update({i: _receipt(i, c, "failed", error=f"ad {ad_id}: " + "; ".join(problems or more))
                            for i, c in changes})
         else:
-            ready.append((ad_id, changes, after))
+            ready.append((ad_id, changes, changed_parts(after, [c for _, c in changes])))
     return ready, failed
 
 
@@ -216,31 +228,29 @@ def _ad_errors(ad: dict | None, changes: list[tuple[int, dict]], excluded: set[s
 
 
 def _send(client, account: str, ready: list, found: dict[str, dict]) -> dict[int, dict]:
-    """Create the new images and videos, then update each ad; a receipt per change."""
+    """Create the new images and videos, then update each ad on its own, a batch at a time (mutations.send); a
+    receipt per change."""
     names: dict[str, str] = {}
     if found:
         operations, temporary = mutations.asset_operations(client, account, found, mutations.TempIds())
         try:
-            names = mutations.created(mutations.mutate(client, account, operations), operations, temporary)
+            names = mutations.created(mutations.retrying(lambda: mutations.mutate(client, account, operations)),
+                                      operations, temporary)
         except Exception as exc:
             return {i: _receipt(i, c, "error", error=f"creating the images and videos: {mutations.message(exc)}")
                     for _, changes, _ in ready for i, c in changes}
     operations = [ad_operation(client, account, ad_id, after, names) for ad_id, _, after in ready]
-    try:
-        bad, unclear = mutations.rejected(client, mutations.mutate(client, account, operations, partial=True))
-    except Exception as exc:
-        if getattr(exc, "failure", None) is not None:    # Google refused the whole request: nothing was changed
-            return {i: _receipt(i, c, "failed", error=mutations.message(exc)) for _, changes, _ in ready for i, c in changes}
-        bad, unclear = {}, [mutations.message(exc)]
+    _, refused, unknown = mutations.send(
+        client, lambda batch: mutations.mutate(client, account, batch, partial=True), operations)
     at = dt.datetime.now(dt.timezone.utc).isoformat()
     outcomes = {}
     for position, (ad_id, changes, _) in enumerate(ready):
         for index, change in changes:
-            if unclear:
+            if position in refused:
+                outcomes[index] = _receipt(index, change, "failed", error=f"ad {ad_id}: {refused[position]}")
+            elif position in unknown:
                 outcomes[index] = _receipt(index, change, "pending",
-                                           error="Google Ads gave no clear answer; check the ad: " + "; ".join(unclear))
-            elif position in bad:
-                outcomes[index] = _receipt(index, change, "failed", error=f"ad {ad_id}: {bad[position]}")
+                                           error=f"Google Ads gave no clear answer; check ad {ad_id}: {unknown[position]}")
             else:
                 outcomes[index] = _receipt(index, change, "ok", executed_at=at, asset=names.get(change.get("new"), ""))
     return outcomes

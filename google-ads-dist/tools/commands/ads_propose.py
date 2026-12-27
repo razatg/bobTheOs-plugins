@@ -7,16 +7,16 @@ New images come from --images (a creative, an image set or image files), an http
 a YouTube link or an asset id. With a creative and no --changes, each of its images replaces what it was made from,
 in every ad that has that today.
 
-This reads each ad from today's pulls, checks the edits with the apply step's own rules (apply/ads.py) and the
+This reads each ad from today's pulls of only what the edits touch, checks the edits with the apply step's own rules (apply/ads.py) and the
 account's, then asks Google to check the whole thing without changing anything. One problem saves nothing."""
 
 from __future__ import annotations
 
-from apply.ads import ACTIONS, FIELDS, ad_operation, edit, new_media, rule_errors
+from apply.ads import ACTIONS, FIELDS, ad_operation, changed_parts, edit, new_media, rule_errors
 from apply.main import ApplyError
 from apply.mutations import media
 from gads import account
-from gads.data import LoadError, latest
+from gads.data import LoadError, latest_all
 
 from . import dry_run
 from .edits import checked, stop_if
@@ -27,6 +27,8 @@ from .media import Media
 
 INVENTORIES = {"creative_text_inventory": None, "creative_image_inventory": "IMAGE",
                "creative_video_inventory": "VIDEO"}
+NEEDS = {"HEADLINE": "creative_text_inventory", "DESCRIPTION": "creative_text_inventory",
+         "IMAGE": "creative_image_inventory", "VIDEO": "creative_video_inventory"}
 WANTED = ("each edit needs ad_id, field (HEADLINE, DESCRIPTION, IMAGE or VIDEO), old and new: old empty adds new, new "
           "empty takes old out, both replace; source (given, written or made) for anything new; rationale optional")
 COLUMNS = {"campaign_name": "Campaign", "ad_group_name": "Ad group", "ad_id": "Ad", "field": "Field",
@@ -35,12 +37,16 @@ SHOWN = 40
 
 
 def ads_propose(args) -> None:
-    ads = _ads()
     try:
         given_media = Media(args.images)
     except ApplyError as exc:
         die(str(exc))
-    rows = given(args.changes, WANTED) if args.changes else _from_creative(given_media, ads)
+    if args.changes:
+        rows = given(args.changes, WANTED)
+        ads = _ads({str(row.get("field") or "").strip().upper() for row in rows})
+    else:
+        ads = _ads({"IMAGE"})
+        rows = _from_creative(given_media, ads)
     goals = account.profile().get("goals", {})
     protected = [str(name) for name in goals.get("protected_names", [])]
     edits = [_change(row, args.rationale, given_media, protected) for row in rows]
@@ -60,15 +66,18 @@ def ads_propose(args) -> None:
     print("\n\n".join([*lines, table(shown[:SHOWN], COLUMNS), *more_rows]))
 
 
-def _ads() -> dict[str, dict]:
-    """Each ad in today's pulls: where it is, its text, images and videos."""
+def _ads(fields: set[str]) -> dict[str, dict]:
+    """Each ad in today's pulls of what the edits touch (a text edit needs no image or video pull): where it is,
+    and its parts of those kinds."""
+    wanted = sorted({NEEDS[field] for field in fields if field in NEEDS} or {"creative_text_inventory"})
+    try:
+        pulled = latest_all(wanted)
+    except LoadError as exc:
+        die(str(exc))
     ads: dict[str, dict] = {}
-    for inventory, field in INVENTORIES.items():
-        try:
-            rows = latest(inventory).to_dict("records")
-        except LoadError as exc:
-            die(str(exc))
-        for row in rows:
+    for inventory, frame in pulled.items():
+        field = INVENTORIES[inventory]
+        for row in frame.to_dict("records"):
             ad = ads.setdefault(str(row["ad_id"]), {
                 "campaign_id": str(row["campaign_id"]), "campaign_name": row["campaign_name"],
                 "ad_group_id": str(row["ad_group_id"]), "ad_group_name": row["ad_group_name"],
@@ -123,7 +132,8 @@ def _after(changes: list[dict], ads: dict[str, dict]) -> tuple[dict[str, dict], 
     for ad_id in sorted({change["ad_id"] for change in changes if change["ad_id"] in ads}):
         mine = [change for change in changes if change["ad_id"] == ad_id and change["field"] in FIELDS
                 and change["action"] in ACTIONS]
-        afters[ad_id], errors = edit(ads[ad_id], mine)
+        after, errors = edit(ads[ad_id], mine)
+        afters[ad_id] = changed_parts(after, mine)
         problems += [f"ad {ad_id}: {error}" for error in errors]
     return afters, problems
 

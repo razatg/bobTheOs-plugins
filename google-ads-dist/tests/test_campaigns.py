@@ -211,6 +211,17 @@ class ApplyTests(Account):
         operation = update.sent()[0].mutate_operations[0].ad_group_operation
         self.assertEqual((list(operation.update_mask.paths), operation.update.status.name), (["status"], "PAUSED"))
 
+    def test_a_campaign_google_says_to_try_again_is_sent_again(self):
+        service = fake.Service(live([(1, "C1", "ENABLED", "")]))
+        service.refuse = lambda request: ([0], "database_error: CONCURRENT_MODIFICATION") \
+            if len(service.sent()) == 2 else None
+        with mock.patch("apply.mutations.time.sleep") as wait:
+            receipts, complete, _ = campaigns.apply(fake.client(service), self.plan([self.new_group("1")]),
+                                                    self.profile, Reports())
+        self.assertTrue(complete)
+        self.assertEqual(len(service.sent()), 3)      # the media, the refused campaign, the campaign again
+        wait.assert_called_once_with(2)
+
     def test_a_refused_campaign_holds_back_only_itself(self):
         service = fake.Service(live([(1, "C1", "ENABLED", ""), (3, "C3", "ENABLED", "")]))
         service.refuse = lambda request: [1] if not request.validate_only and len(service.sent()) == 2 else None
