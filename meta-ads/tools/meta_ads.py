@@ -1,15 +1,17 @@
-"""Read Meta ads through Meta's Ads MCP server (https://mcp.facebook.com/ads), read-only.
+"""Meta ads through Meta's Ads MCP server (https://mcp.facebook.com/ads): reading, and proposing changes.
 
 Commands (run by Bob with the plugin's token as META_ACCESS_TOKEN):
   accounts                          the ad accounts the token can see
   report --level L --period P [--vs previous] [--by day] [--breakdown publisher_platform] [--args '{...}']
                                     numbers, prepared the same way every time (tools/report.py); the account
                                     is this resource's (BOB_RESOURCE_ID) unless --account names another
-  tools                             the reading tools, with their arguments
+  tools [--changes]                 the reading tools, or those that make changes, with their arguments
   call TOOL --args '{"k": "v"}'     run one reading tool
+  change-propose --changes FILE     calls of the tools that make changes, as a proposal to approve (changes.py)
 
-Only reading tools are ever called: a fixed list plus Meta's `ads_get_*` / `ads_insights_*` names, and never a
-name that creates, edits, activates, pauses or deletes. The token never leaves this process except to Meta.
+All of these only read: `call` takes a fixed list plus Meta's `ads_get_*` / `ads_insights_*` names. A tool that makes
+a change (CHANGE_TOOLS) is called only by `python -m apply change`, which Bob runs once a person approved the exact
+proposal. The token never leaves this process except to Meta.
 """
 from __future__ import annotations
 
@@ -33,12 +35,21 @@ READ_TOOLS = frozenset({"ads_library_search", "ads_get_field_context"})
 READ_PREFIXES = ("ads_get_", "ads_insights_")
 WRITE_WORDS = frozenset({"create", "update", "edit", "activate", "pause", "delete", "remove", "boost", "set",
                          "add", "upload", "duplicate", "archive", "publish", "send", "apply", "copy"})
-TOKEN_HELP = ("Your Admin needs to enter a new Meta system-user token (Employee role, ads_read and "
-              "ads_mcp_management) on the client's PLUGINS → meta-ads → CONNECTION.")
+# Meta's tools a proposal may call. A new one is added here once someone has looked at what it does. Left out: changing,
+# filling or deleting a custom audience, as Bob can't yet check whose it is.
+CHANGE_TOOLS = frozenset({"ads_create_campaign", "ads_create_ad_set", "ads_create_ad", "ads_create_creative",
+                          "ads_update_entity", "ads_activate_entity", "ads_boost_ig_post", "ads_create_custom_audience"})
+REFUSED = frozenset({-32600, -32601, -32602})   # JSON-RPC: the request itself was wrong, so nothing was done
+TOKEN_HELP = ("Your Admin needs to enter a new Meta system-user token (Employee role, "
+              "ads_mcp_management with ads_read, or with ads_management to make changes) on the client's PLUGINS → meta-ads → CONNECTION.")
 
 
 class MetaError(Exception):
     """A problem to tell the person in plain words."""
+
+
+class UnclearError(MetaError):
+    """Meta gave no clear answer: a change may or may not have been made."""
 
 
 def is_read_tool(name: str) -> bool:
@@ -71,18 +82,27 @@ class MetaAds:
                                      "clientInfo": {"name": "bob-meta-ads", "version": "1"}})
         self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-    def tools(self) -> list[dict]:
+    def all_tools(self) -> list[dict]:
         found, cursor = [], None
         while True:
             page = self._request("tools/list", {"cursor": cursor} if cursor else {})
-            found += [tool for tool in page.get("tools", []) if is_read_tool(str(tool.get("name", "")))]
+            found += page.get("tools", [])
             cursor = page.get("nextCursor")
             if not cursor:
                 return found
 
     def call(self, name: str, arguments: dict) -> dict:
         if not is_read_tool(name):
-            raise MetaError(f"{name} is not a reading tool. meta-ads is read-only: make changes in Ads Manager.")
+            raise MetaError(_not_reading(name))
+        return self._call(name, arguments)
+
+    def change(self, name: str, arguments: dict) -> dict:
+        """Call a tool that makes a change. Only apply/ does, with an approved proposal."""
+        if name not in CHANGE_TOOLS:
+            raise MetaError(f"{name} is not a tool meta-ads makes changes with")
+        return self._call(name, arguments)
+
+    def _call(self, name: str, arguments: dict) -> dict:
         arguments = {**arguments, "client_conversation_id": arguments.get("client_conversation_id") or self.conversation}
         return self._request("tools/call", {"name": name, "arguments": arguments})
 
@@ -103,7 +123,9 @@ class MetaAds:
         reply = self._post({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params})
         message = _matching(reply, self.next_id)
         if "error" in message:
-            raise MetaError(f"Meta refused {method}: {message['error'].get('message', message['error'])}")
+            error = message["error"]
+            kind = MetaError if error.get("code") in REFUSED else UnclearError
+            raise kind(f"Meta refused {method}: {error.get('message', error)}")
         return message.get("result") or {}
 
     def _post(self, body: dict) -> httpx.Response:
@@ -113,15 +135,22 @@ class MetaAds:
         try:
             reply = self.http.post(self.server, json=body, headers=headers)
         except httpx.HTTPError as exc:
-            raise MetaError(f"Couldn't reach Meta ({type(exc).__name__}). Try again in a minute.") from exc
+            raise UnclearError(f"Couldn't reach Meta ({type(exc).__name__}). Try again in a minute.") from exc
         if reply.status_code in (401, 403):
             raise MetaError(f"Meta refused the token ({_refusal(reply)}). " + TOKEN_HELP)
         if reply.status_code == 429:
             raise MetaError("Meta's rate limit was reached. Wait a few minutes and ask again.")
         if reply.status_code >= 400:
-            raise MetaError(f"Meta answered {reply.status_code}: {reply.text[:300]}")
+            kind = UnclearError if reply.status_code >= 500 or reply.status_code == 408 else MetaError
+            raise kind(f"Meta answered {reply.status_code}: {reply.text[:300]}")
         self.session = reply.headers.get("mcp-session-id", self.session)
         return reply
+
+
+def _not_reading(name: str) -> str:
+    if name in CHANGE_TOOLS:
+        return f"{name} makes a change: put it in `change-propose`; it goes live once the person approves it."
+    return f"{name or 'That'} is not a reading tool, and not a change meta-ads makes: use Ads Manager."
 
 
 def _refusal(reply: httpx.Response) -> str:
@@ -150,12 +179,12 @@ def _matching(reply: httpx.Response, request_id: int) -> dict:
         try:
             body = reply.json()
         except ValueError as exc:
-            raise MetaError("Meta sent an answer Bob couldn't read.") from exc
+            raise UnclearError("Meta sent an answer Bob couldn't read.") from exc
         messages = body if isinstance(body, list) else [body]
     for message in messages:
         if isinstance(message, dict) and message.get("id") == request_id:
             return message
-    raise MetaError("Meta sent no answer to the request.")
+    raise UnclearError("Meta sent no answer to the request.")
 
 
 def result_text(result: dict) -> str:
@@ -193,10 +222,15 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="meta_ads", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("accounts")
-    sub.add_parser("tools")
+    tools = sub.add_parser("tools", help="Meta's tools, each with its arguments")
+    tools.add_argument("--changes", action="store_true", help="the tools that make changes, for change-propose")
     call = sub.add_parser("call")
-    call.add_argument("tool")
-    call.add_argument("--args", default="{}")
+    call.add_argument("name", nargs="?", default="", help="the reading tool, or give it as --tool")
+    call.add_argument("--tool", default="", help="the reading tool's name")
+    call.add_argument("--args", default="{}", help="its arguments, as JSON")
+    propose = sub.add_parser("change-propose", help="save changes as a proposal to approve; it changes nothing on Meta")
+    propose.add_argument("--changes", required=True, help="a JSON file or JSON: [{tool, args, rationale}, ...]")
+    propose.add_argument("--rationale", default="", help="why, for changes that carry no rationale of their own")
     report = sub.add_parser("report", help="numbers for a period, prepared and checked the same way every time")
     report.add_argument("--account", default="", help="ad account id; defaults to this resource's own id")
     report.add_argument("--level", default="campaign", help="ad_account, campaign, adset or ad")
@@ -213,10 +247,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _report(client: MetaAds, args: argparse.Namespace) -> str:
-    if __package__:
-        from . import report
-    else:
-        import report  # run as a script from the plugin folder
+    import report
+
     def answer(name: str, arguments: dict) -> dict:
         try:
             return client.answer(name, arguments)
@@ -229,6 +261,15 @@ def _report(client: MetaAds, args: argparse.Namespace) -> str:
                                  breakdown=args.breakdown, campaign=args.campaign, extra=_arguments(args.meta_args),
                                  settings=report.account_settings(dict(os.environ)))
     except report.ReportError as exc:
+        raise MetaError(str(exc)) from None
+
+
+def _propose(client: MetaAds, args: argparse.Namespace) -> str:
+    import changes
+
+    try:
+        return changes.propose(client, args.changes, args.rationale, dict(os.environ))
+    except changes.ChangeError as exc:
         raise MetaError(str(exc)) from None
 
 
@@ -246,15 +287,21 @@ def run(argv: list[str], transport: httpx.BaseTransport | None = None) -> tuple[
     args = _parser().parse_args(argv)
     client = None
     try:
-        if args.command == "call" and not is_read_tool(args.tool):
-            raise MetaError(f"{args.tool} is not a reading tool. meta-ads is read-only: make changes in Ads Manager.")
+        if args.command == "call":
+            args.tool = args.tool or args.name
+            if not is_read_tool(args.tool):
+                raise MetaError(_not_reading(args.tool))
         arguments = _arguments(args.args) if args.command == "call" else {}
         client = MetaAds(os.environ.get("META_ACCESS_TOKEN", ""), transport=transport)
         client.start()
         if args.command == "tools":
+            wanted = CHANGE_TOOLS.__contains__ if args.changes else is_read_tool
             listed = [{"name": t.get("name"), "description": t.get("description", ""),
-                       "arguments": t.get("inputSchema", {})} for t in client.tools()]
+                       "arguments": t.get("inputSchema", {})} for t in client.all_tools()
+                      if wanted(str(t.get("name", "")))]
             return 0, show(json.dumps(listed, indent=1, ensure_ascii=False), "tools")
+        if args.command == "change-propose":
+            return 0, _propose(client, args)
         if args.command == "report":
             return 0, _report(client, args)
         result = client.call("ads_get_ad_accounts", {}) if args.command == "accounts" else client.call(args.tool, arguments)
@@ -273,7 +320,3 @@ def main() -> int:
     code, text = run(sys.argv[1:])
     print(text, file=sys.stdout if code == 0 else sys.stderr)
     return code
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

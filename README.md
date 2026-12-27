@@ -8,7 +8,7 @@ approves it before anyone can use it.
 |---|---|
 | `google-ads/` | Google Ads app-campaign analysis, proposals, and approved changes |
 | `google-ads-dist/` | Google Ads, the small way: data, a library for the agent's own scripts, approved bid and budget changes |
-| `meta-ads/` | Meta ads reporting through Meta's MCP server |
+| `meta-ads/` | Meta ads through Meta's MCP server: reporting, and approved changes |
 | `dv-360/` | Display & Video 360: data and a library for the agent's own scripts on delivery, budgets, YouTube by hour, impression loss and reach |
 | `creative-studio/` | Images and videos with Gemini, from briefs or handed-over image sets |
 

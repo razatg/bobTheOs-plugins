@@ -1,11 +1,11 @@
 ---
 name: meta-ads
-description: "Use for questions about Meta (Facebook and Instagram) ads: which ad accounts Bob can see, campaign, ad set and ad performance (spend, impressions, clicks, CTR, CPM, CPA, ROAS, results) by date range and breakdown, trends, anomalies, benchmarks, opportunity score, creatives, previews and audiences. Read-only."
+description: "Use for questions about Meta (Facebook and Instagram) ads: which ad accounts Bob can see, campaign, ad set and ad performance (spend, impressions, clicks, CTR, CPM, CPA, ROAS, results) by date range and breakdown, trends, anomalies, benchmarks, opportunity score, creatives, previews and audiences; and to change them: budgets, bids, names, turning on or pausing, new campaigns, ad sets, ads, creatives and custom audiences."
 ---
 
 # Meta Ads
 
-Reads Meta's own Ads MCP server (`mcp.facebook.com/ads`) with the client's system-user token. Run every
+Works through Meta's own Ads MCP server (`mcp.facebook.com/ads`) with the client's system-user token. Run every
 command with the `bob_plugin_run` tool, plugin `meta-ads`.
 
 ## Commands
@@ -15,7 +15,9 @@ command with the `bob_plugin_run` tool, plugin `meta-ads`.
 | `accounts` | The ad accounts this client's token can see. |
 | `report --level L --period P` | **Numbers.** Spend, impressions, clicks, reach, the app funnel and their costs and rates, for one period or two (`--vs`). Every page fetched, checked against Meta's own total, saved as CSV. |
 | `tools` | The reading tools available, each with its description and the arguments it takes. |
-| `call <tool> --args '<json>'` | Runs one reading tool: for Meta's own analysis (anomaly, trend, benchmarks, opportunity score), creatives, previews and audiences. |
+| `call --tool <tool> --args '<json>'` | Runs one reading tool: for Meta's own analysis (anomaly, trend, benchmarks, opportunity score), creatives, previews and audiences. |
+| `tools --changes` | The tools that make changes, with their arguments. |
+| `change-propose --changes <file>` | Saves changes as one proposal to approve. |
 
 ### `report`, for every number
 
@@ -76,13 +78,36 @@ that file with code, never copy rows by hand. A `call` answer is one page: when 
 5. **Answer:** lead with the answer in one or two lines, then a short table, then what to look at next.
    Large results are saved to a file in the run's output folder; the command prints its path.
 
+## Changing ads
+
+1. Run `tools --changes` and use the argument names and units it lists: Meta changes them, so never from memory.
+2. Agree the changes with the person, then `change-propose --changes <a JSON file or JSON>`:
+
+```json
+[{"tool": "ads_create_campaign", "args": {"name": "Pune - Installs"}, "rationale": "why"},
+ {"tool": "ads_create_ad_set", "args": {"campaign_id": "$1.id", "name": "Christmas"}}]
+```
+
+3. The person approves the proposal, and it goes live with `change-apply` through `bob_make_live`.
+
+- `args` are Meta's own; the example's are only examples. The chat's ad account is filled in. `"$1.id"` is the id change
+  1 creates, so a campaign, its ad sets, creatives and ads fit in one proposal, in the order they are made.
+- **Money:** Meta may take budgets and bids in the currency's smallest unit (paise, cents). Compare the unit Meta states
+  with the value now on the proposal's page, and tell the person the amount in rupees or their currency.
+- **New things start paused** unless told otherwise; `ads_activate_entity` turns them on and can spend at once. Propose
+  it in the same proposal only if the person asked for it to go on; the page says what turns on.
+- A budget sits on the campaign or on its ad sets, not both: read `daily_budget` and `lifetime_budget` with `report` first.
+- One problem saves nothing: fix it and propose again. A change whose value moved since is held, with its reason.
+- Changes are sent one at a time. If Meta refuses one, what needs it isn't sent and the rest go ahead. If Meta gives no
+  clear answer, it stops there: ask the person to check Ads Manager before anything is sent again.
+
 ## What it can't do
 
-- **No changes.** Creating, editing, activating, pausing or deleting campaigns, ad sets, ads, budgets,
-  creatives or audiences is refused by the plugin. Say the change should be made in Ads Manager, and offer
-  the numbers that support it.
+- **Change, fill or delete an existing custom audience**: that is done in Ads Manager.
 - **Errors:**
   - "not connected" or "token refused": the Admin needs to enter a new system-user token on the client's
     PLUGINS → meta-ads → CONNECTION. Never ask anyone to paste a token in chat; if one is pasted, say to
     treat it as exposed and rotate it.
   - "no access to this account": the system user hasn't been given that ad account in Business Settings.
+  - a change is refused for permission, or `tools --changes` is empty: the token needs `ads_management`, and the system
+    user campaign management on the ad account. The Admin arranges both.

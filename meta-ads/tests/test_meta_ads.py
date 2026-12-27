@@ -1,4 +1,4 @@
-"""The Meta Ads plugin: a read-only client for Meta's Ads MCP server, tested against a fake server (no network)."""
+"""The Meta Ads plugin: reading through Meta's Ads MCP server, tested against a fake server (no network)."""
 import csv
 import json
 import os
@@ -9,7 +9,7 @@ from unittest import mock
 
 import httpx
 
-from meta_ads.tools import meta_ads
+import meta_ads
 
 
 class FakeMeta:
@@ -106,7 +106,7 @@ class MetaAdsTests(unittest.TestCase):
         fake = FakeMeta()
         code, text = run(["call", "ads_update_entity", "--args", '{"status": "PAUSED"}'], fake)
         self.assertEqual(code, 1)
-        self.assertIn("read-only", text)
+        self.assertIn("change-propose", text)
         self.assertEqual(fake.requests, [])
 
     def test_tools_lists_only_reading_tools_across_pages(self):
@@ -269,7 +269,7 @@ class MetaReportTests(unittest.TestCase):
 
     def test_a_report_cut_off_at_the_page_limit_says_so(self):
         many = Entities({"2026-11-16": NOW * 5})
-        with mock.patch("meta_ads.tools.report.MAX_PAGES", 2):
+        with mock.patch("report.MAX_PAGES", 2):
             code, text = self.report(many, "--from", "2026-11-16", "--to", "2026-11-22")
         self.assertEqual(code, 0)
         self.assertIn("INCOMPLETE", text)

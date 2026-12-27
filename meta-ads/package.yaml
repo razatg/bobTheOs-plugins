@@ -1,11 +1,15 @@
 name: meta-ads
-version: 3
-contract: ver_1.0
+version: 4                 # this plugin's release; each release has a CHANGELOG.md entry
+contract: ver_1.3
 owner: bob
 use_when: >-
-  Questions about Meta (Facebook and Instagram) ads: ad accounts, campaign, ad set and ad performance with
-  breakdowns and date ranges, trends, anomalies, benchmarks, opportunity score, creatives and audiences.
-  Read-only: it never creates, edits, activates or pauses anything.
+  Meta (Facebook and Instagram) ads: ad accounts, campaign, ad set and ad performance with breakdowns and date
+  ranges, trends, anomalies, benchmarks, opportunity score, creatives and audiences; and changes to them: budgets,
+  bids, names, turning on or pausing, and new campaigns, ad sets, ads, creatives and custom audiences. Changes go
+  live after approval.
+writes: change
+proposals: [change]
+produces: [analysis, proposal]
 resource_settings:           # set per Meta ad account on the client's PLUGINS tab
   attribution_window:
     label: Attribution window for results (each ad set's own optimisation event)
@@ -13,14 +17,94 @@ resource_settings:           # set per Meta ad account on the client's PLUGINS t
     default: 7d_click
 secrets:
   META_ACCESS_TOKEN:
-    label: Meta system-user access token (Employee role; ads_read and ads_mcp_management)
-    get_from: Your Meta Business admin (Business Settings → System users; give it the ad accounts with view-only access)
-python: [httpx, pyyaml]
+    label: Meta system-user access token (Employee role; ads_mcp_management with ads_read, or with ads_management to make changes)
+    get_from: Your Meta Business admin (Business Settings → System users; give it the ad accounts, view-only to read or with campaign management to make changes)
+python: pyproject.toml       # httpx, pyyaml, pinned
 network: [mcp.facebook.com]
+ledger:                      # the type of a post whose turn ran the command
+  change-propose: proposal
 test: python -m unittest discover -s tests -t .
-commands:
-  accounts: python tools/meta_ads.py accounts
-  report: python tools/meta_ads.py report
-  tools: python tools/meta_ads.py tools
-  call: python tools/meta_ads.py call
 timeout: 600
+commands:                    # each: what it runs, what it does, the --options it takes
+  accounts:
+    run: python run.py accounts
+    needs: network
+    about: The ad accounts the client's token can see
+  report:
+    run: python run.py report
+    needs: network
+    about: Numbers for one period or two - spend, impressions, clicks, reach, the app funnel, their costs and rates -
+      with every page fetched, checked against Meta's own total and saved as CSV
+    args:
+      account:
+        type: text
+        about: another ad account's id; the chat's own when left out
+      level:
+        type: choice
+        choices: [ad_account, campaign, adset, ad]
+        default: campaign
+        about: one row per what
+      period:
+        type: text
+        about: a Bob period (yesterday, last week, wow, mom, mtd, yesterday_vs_sdlw) or a date; or use --from and --to
+      from:
+        type: text
+        about: first day, YYYY-MM-DD, with --to
+      to:
+        type: text
+        about: last day, YYYY-MM-DD
+      vs:
+        type: text
+        about: the period to compare with - previous, a Bob period, or FROM..TO
+      by:
+        type: choice
+        choices: [total, day, week]
+        default: total
+        about: one row for the period, or one per day or week
+      breakdown:
+        type: text
+        about: publisher_platform or platform_position
+      campaign:
+        type: text
+        about: only these campaigns - ids, separated by commas
+      args:
+        type: text
+        about: any of Meta's own ads_get_ad_entities arguments, as JSON
+  tools:
+    run: python run.py tools
+    needs: network
+    about: Meta's reading tools with their arguments as they are today, or with --changes the ones that make changes
+    args:
+      changes:
+        type: flag
+        about: the tools that make changes, for change-propose
+  call:
+    run: python run.py call
+    needs: network
+    about: Run one of Meta's reading tools (anomalies, trends, benchmarks, creatives, previews, audiences)
+    args:
+      tool:
+        type: text
+        about: the reading tool's name, from the tools command
+        required: true
+      args:
+        type: text
+        about: its arguments, as JSON
+  change-propose:
+    run: python run.py change-propose
+    needs: network
+    about: Save changes to Meta ads as one proposal to approve - calls of Meta's own tools that create, update or turn
+      on campaigns, ad sets, ads and creatives. It checks them against Meta's own list of arguments and the live
+      account and changes nothing on Meta. One problem saves nothing
+    args:
+      changes:
+        type: text
+        about: 'a JSON file or JSON: [{"tool": ..., "args": {...}, "rationale": ...}, ...], with Meta''s own argument
+          names from tools --changes. "$1.id" in an argument is the id change 1 creates'
+        required: true
+      rationale:
+        type: text
+        about: why, for changes that carry no rationale of their own
+  change-apply:
+    run: python -m apply change
+    about: Make an approved proposal live, one change at a time in its order; runs only through bob_make_live

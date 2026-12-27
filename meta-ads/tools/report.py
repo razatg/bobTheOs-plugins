@@ -19,16 +19,10 @@ from pathlib import Path
 
 import yaml
 
-if __package__:
-    from .helpers.dates import resolve_period_dates, today
-    from .helpers.errors import CommandError
-    from .helpers.metrics import format_float, number, ratio
-    from .helpers.settings import effective, parse_settings
-else:  # run as a script from the plugin folder (tools/ on the path)
-    from helpers.dates import resolve_period_dates, today
-    from helpers.errors import CommandError
-    from helpers.metrics import format_float, number, ratio
-    from helpers.settings import effective, parse_settings
+from helpers.dates import resolve_period_dates, today
+from helpers.errors import CommandError
+from helpers.metrics import format_float, number, ratio
+from helpers.settings import effective, parse_settings
 
 SPEC = yaml.safe_load(Path(__file__).with_name("reports.yaml").read_text())
 SUMMED: list[str] = list(SPEC["summed"])
