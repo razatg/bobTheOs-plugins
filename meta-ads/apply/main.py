@@ -128,8 +128,8 @@ def _send(client: MetaAds, tool: str, args: dict, receipt: dict) -> None:
         receipt.update(status="error", error=refused)
         return
     receipt.update(status=LIVE, executed_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
-    if tool in rules.CREATES:
-        receipt["id"] = rules.made_id(tool, answer)
+    if rules.creates(tool):
+        receipt["id"] = rules.made_id(tool, args, answer)
         if not receipt["id"]:
             receipt["note"] = "Meta accepted it, but its answer has no id Bob can read"
 

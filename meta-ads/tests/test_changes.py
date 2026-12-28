@@ -27,7 +27,15 @@ TOOLS = [
     tool("ads_activate_entity", ["entity_id"], entity_id=TEXT),
     tool("ads_create_campaign", ["ad_account_id", "name", "client_conversation_id"], ad_account_id=TEXT, name=TEXT),
     tool("ads_create_ad_set", ["campaign_id", "name"], campaign_id=TEXT, name=TEXT, targeting={"type": "object"}),
-    tool("ads_delete_custom_audience", audience_id=TEXT)]
+    tool("ads_delete_custom_audience", ad_account_id=TEXT, custom_audience_id=TEXT),
+    tool("ads_pixel_event_create", ad_account_id=TEXT, pixel_id=TEXT, name=TEXT),
+    tool("ads_create_ad", ad_account_id=TEXT, adset_id=TEXT, creative_id=TEXT, page_id=TEXT),
+    tool("ads_delete_entity", entity_id=TEXT),
+    tool("ads_upload_products", ad_account_id=TEXT, catalog_id=TEXT),
+    tool("ads_update_rule", ad_account_id=TEXT, rule=TEXT, name=TEXT),
+    tool("ads_create_custom_audience", ad_account_id=TEXT, name=TEXT),
+    tool("ads_update_custom_audience", ad_account_id=TEXT, custom_audience_id=TEXT, name=TEXT),
+    tool("ads_create_story_thing", ad_account_id=TEXT, name=TEXT)]      # as if Meta had just added it
 
 
 class Account:
@@ -41,7 +49,8 @@ class Account:
         self.server = FakeMeta(tools=TOOLS, answers={"ads_get_ad_entities": self.read, **{
             name: self.changing(name, answers.get(name, reply)) for name, reply in {
                 "ads_update_entity": {"success": True}, "ads_activate_entity": {"success": True},
-                "ads_create_campaign": {"campaign_id": "99"}, "ads_create_ad_set": {"ad_set": {"id": "98"}}}.items()}})
+                "ads_create_campaign": {"campaign_id": "99"}, "ads_create_ad_set": {"ad_set": {"id": "98"}},
+                "ads_create_story_thing": {"ad_account_id": "777", "thing_key_id": "97"}}.items()}})
 
     def read(self, args):
         assert args["ad_account_id"] == "777"
@@ -124,25 +133,48 @@ class ChangeTests(unittest.TestCase):
         self.refused({"tool": "ads_update_entity", "args": {"daily_budget": 1}}, "Meta needs entity_id")
         self.refused({"tool": "ads_update_entity", "args": {"entity_id": "11", "daily_budget": "600"}}, "must be integer")
         self.refused({"tool": "ads_update_entity", "args": {"entity_id": "11", "status": "OFF"}}, "must be one of")
-        self.refused({"tool": "ads_create_creative", "args": {}}, "doesn't offer this tool")
+        self.refused({"tool": "ads_create_creative", "args": {}}, "no such tool")
 
     def test_a_change_stays_in_the_chats_account_and_its_rules(self):
         self.refused({"tool": "ads_update_entity", "args": {"entity_id": "55", "name": "x"}}, "55 is not a campaign")
         self.refused({"tool": "ads_create_campaign", "args": {"ad_account_id": "act_5", "name": "x"}}, "another ad account")
         excluded = json.dumps({"excluded_entities": ["11"]})
         self.refused({"tool": "ads_activate_entity", "args": {"entity_id": "21"}}, "excluded", BOB_GOALS=excluded)
-        self.refused({"tool": "ads_delete_custom_audience", "args": {"audience_id": "1"}}, "not a tool meta-ads")
-        self.refused({"tool": "ads_get_ad_entities", "args": {}}, "not a tool meta-ads")
+        self.refused({"tool": "ads_get_ad_entities", "args": {}}, "it only reads")
+
+    def test_what_bob_cannot_check_is_the_accounts_is_not_changed_but_may_be_used(self):
+        self.refused({"tool": "ads_delete_custom_audience", "args": {"custom_audience_id": "1"}}, "can't check that custom_audience_id")
+        self.refused({"tool": "ads_pixel_event_create", "args": {"pixel_id": "1", "name": "x"}}, "can't check that pixel_id")
+        self.refused({"tool": "ads_upload_products", "args": {"catalog_id": "1"}}, "can't check that catalog_id")
+        self.refused({"tool": "ads_update_rule", "args": {"rule": "1"}}, "can't check that what it changes")
+        audience = {"tool": "ads_create_custom_audience", "args": {"name": "Riders"}}
+        named = {"tool": "ads_update_custom_audience", "args": {"custom_audience_id": "1", "name": "$1.id"}}
+        self.refused([audience, named], "can't check that custom_audience_id")            # a mention is no proof
+        code, text = self.propose(Account(), [audience, {**named, "args": {"custom_audience_id": "$1.id", "name": "x"}}])
+        self.assertEqual(code, 0, text)                                                    # its own new audience
+        code, text = self.propose(Account(), [{"tool": "ads_create_ad", "args": {"adset_id": "21", "creative_id": "5", "page_id": "6"}}])
+        self.assertEqual(code, 0, text)
+
+    def test_a_deletion_is_said_plainly(self):
+        code, text = self.propose(Account(), [{"tool": "ads_delete_entity", "args": {"entity_id": "21"}}])
+        self.assertEqual(code, 0, text)
+        self.assertIn("DELETES, which may not be undone: #1 delete entity Pune bikes", text)
+
+    def test_a_tool_meta_adds_goes_live_with_no_change_here(self):
+        account = Account()
+        plan = self.plan([{"tool": "ads_create_story_thing", "args": {"name": "New"}}])
+        code, found, _ = self.apply(account, plan)
+        self.assertEqual((code, found["receipts"][0]["id"]), (0, "97"))
+        self.assertEqual(account.sent, [("ads_create_story_thing", {"ad_account_id": "777", "name": "New"})])
 
     def test_a_reference_must_be_to_an_earlier_change_that_creates(self):
         self.refused([NEW[1]], "$1.id must be an earlier change")
         self.refused([BUDGET, NEW[1]], "$1.id must be an earlier change")
 
-    def test_tools_lists_the_ones_a_proposal_may_use(self):
+    def test_tools_can_list_only_the_ones_that_make_changes(self):
         code, text = run(["tools", "--changes"], Account().server)
         self.assertEqual(code, 0, text)
-        self.assertIn("ads_update_entity", text)
-        self.assertNotIn("ads_delete_custom_audience", text)
+        self.assertIn("ads_update_entity (changes)", text)
         self.assertNotIn("ads_get_ad_entities", text)
 
     # ---- making live

@@ -1,6 +1,6 @@
 ---
 name: meta-ads
-description: "Use for questions about Meta (Facebook and Instagram) ads: which ad accounts Bob can see, campaign, ad set and ad performance (spend, impressions, clicks, CTR, CPM, CPA, ROAS, results) by date range and breakdown, trends, anomalies, benchmarks, opportunity score, creatives, previews and audiences; and to change them: budgets, bids, names, turning on or pausing, new campaigns, ad sets, ads, creatives and custom audiences."
+description: "Use for questions about Meta (Facebook and Instagram) ads: which ad accounts Bob can see, campaign, ad set and ad performance (spend, impressions, clicks, CTR, CPM, CPA, ROAS, results) by date range and breakdown, trends, anomalies, benchmarks, opportunity score, creatives, previews, audiences and the history of what was changed; and to change them: budgets, bids, names, turning on or pausing, new campaigns, ad sets, ads, creatives and custom audiences."
 ---
 
 # Meta Ads
@@ -14,10 +14,10 @@ command with the `bob_plugin_run` tool, plugin `meta-ads`.
 |---|---|
 | `accounts` | The ad accounts this client's token can see. |
 | `report --level L --period P` | **Numbers.** Spend, impressions, clicks, reach, the app funnel and their costs and rates, for one period or two (`--vs`). Every page fetched, checked against Meta's own total, saved as CSV. |
-| `tools` | The reading tools available, each with its description and the arguments it takes. |
+| `tools` | Every tool Meta's server has today, each marked `reads` or `changes`. |
+| `tools --tool <name>,<name>` | Those tools' descriptions and arguments in full. |
 | `call --tool <tool> --args '<json>'` | Runs one reading tool: for Meta's own analysis (anomaly, trend, benchmarks, opportunity score), creatives, previews and audiences. |
-| `tools --changes` | The tools that make changes, with their arguments. |
-| `change-propose --changes <file>` | Saves changes as one proposal to approve. |
+| `change-propose --changes <file>` | Saves calls of the tools marked `changes` as one proposal to approve. |
 
 ### `report`, for every number
 
@@ -61,9 +61,16 @@ any notes. Read the CSV with pandas for anything the summary doesn't show; don't
 
 ### `call`, for everything else
 
-Meta changes tool arguments over time, so before the first `call` of a tool in a chat, run `tools` and use
-the argument names it lists. Don't guess them. Every answer is saved to a file (its path is printed): read
+Meta adds tools and changes their arguments over time, so before the first `call` of a tool in a chat, run `tools --tool
+<name>` and use the argument names it lists. Don't guess them. Every answer is saved to a file (its path is printed): read
 that file with code, never copy rows by hand. A `call` answer is one page: when it says MORE PAGES, use `report`.
+
+**What was changed, when and by whom** (a budget, a bid, a status, in Ads Manager or anywhere else): `call --tool
+ads_account_get_activity_logs`, with the arguments `tools --tool` lists. Give the time window yourself, since Meta may return
+only recent days without one, and say which days it covers. Bob's own ledger knows only the changes made through Bob, so
+"nothing in the ledger" is not "nothing changed". If an entry has no old or new value, say so; don't work it out.
+
+Say "Meta doesn't have it" only after looking through the whole `tools` list: a tool may have a name you don't expect.
 
 ## Method
 
@@ -80,7 +87,7 @@ that file with code, never copy rows by hand. A `call` answer is one page: when 
 
 ## Changing ads
 
-1. Run `tools --changes` and use the argument names and units it lists: Meta changes them, so never from memory.
+1. Find the tools with `tools --changes`, then their arguments and units with `tools --tool <name>`: never from memory.
 2. Agree the changes with the person, then `change-propose --changes <a JSON file or JSON>`:
 
 ```json
@@ -97,17 +104,19 @@ that file with code, never copy rows by hand. A `call` answer is one page: when 
 - **New things start paused** unless told otherwise; `ads_activate_entity` turns them on and can spend at once. Propose
   it in the same proposal only if the person asked for it to go on; the page says what turns on.
 - A budget sits on the campaign or on its ad sets, not both: read `daily_budget` and `lifetime_budget` with `report` first.
+- **Deletions** may not be undone: propose one only when the person asked for it by name, and say what goes.
 - One problem saves nothing: fix it and propose again. A change whose value moved since is held, with its reason.
 - Changes are sent one at a time. If Meta refuses one, what needs it isn't sent and the rest go ahead. If Meta gives no
   clear answer, it stops there: ask the person to check Ads Manager before anything is sent again.
 
 ## What it can't do
 
-- **Change, fill or delete an existing custom audience**: that is done in Ads Manager.
+- **Change what it can't check is the account's**: an existing custom audience, a catalog, a pixel and the like. The
+  proposal says so; that is done in Ads Manager.
 - **Errors:**
   - "not connected" or "token refused": the Admin needs to enter a new system-user token on the client's
     PLUGINS → meta-ads → CONNECTION. Never ask anyone to paste a token in chat; if one is pasted, say to
     treat it as exposed and rotate it.
   - "no access to this account": the system user hasn't been given that ad account in Business Settings.
-  - a change is refused for permission, or `tools --changes` is empty: the token needs `ads_management`, and the system
+  - a change is refused for permission, or a tool that changes things is missing from `tools`: the token needs `ads_management`, and the system
     user campaign management on the ad account. The Admin arranges both.

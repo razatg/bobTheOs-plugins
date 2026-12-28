@@ -17,7 +17,7 @@ wheels = [
 
 [[package]]
 name = "bob-plugin-meta-ads"
-version = "4"
+version = "5"
 source = { virtual = "." }
 dependencies = [
     { name = "httpx" },

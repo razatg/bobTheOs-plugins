@@ -2,6 +2,17 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 5
+
+- Uses every tool Meta's server has, with no list of them kept here, so one Meta adds works without an update. A tool
+  runs directly only when Meta labels it read-only or its name says it reads, and never when its name has a word for a
+  change; anything else goes through `change-propose` and an approval.
+- Reads the ad account's change history (`ads_account_get_activity_logs`), which the fixed list used to hide: what was
+  changed, when and by whom, in Ads Manager too.
+- `tools` prints a line for every tool and whether it reads or changes; `tools --tool <name>` gives its arguments.
+- **For the Admin:** more can now be changed once a person approves it, deletions included, and the proposal says what is
+  deleted. A change to a catalog, pixel, custom audience or other thing Bob can't check is the account's is refused.
+
 ## 4
 
 - Makes changes, through Meta's own MCP tools: update or turn on campaigns, ad sets and ads, and create campaigns, ad

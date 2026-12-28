@@ -17,8 +17,8 @@ class FakeMeta:
 
     def __init__(self, tools=None, answers=None, status=200, stream=False):
         self.requests = []
-        self.tools = tools or []
         self.answers = answers or {}
+        self.tools = [{"name": name} for name in self.answers] if tools is None else tools
         self.status = status
         self.stream = stream
 
@@ -61,13 +61,20 @@ def answer_of(text):
 
 
 class MetaAdsTests(unittest.TestCase):
-    def test_only_reading_tools_count_as_reading(self):
-        for name in ("ads_get_ad_accounts", "ads_get_custom_audience_adsets", "ads_insights_anomaly_signal",
-                     "ads_library_search", "ads_get_ad_preview"):
-            self.assertTrue(meta_ads.is_read_tool(name), name)
-        for name in ("ads_create_campaign", "ads_update_entity", "ads_activate_entity", "ads_delete_custom_audience",
-                     "ads_boost_ig_post", "ads_get_and_update", "ads_create_ad", "something_else"):
-            self.assertFalse(meta_ads.is_read_tool(name), name)
+    def test_only_a_tool_that_clearly_reads_counts_as_reading(self):
+        def reads(name, **label):
+            return meta_ads.is_read_tool({"name": name, **({"annotations": label} if label else {})})
+
+        for name in ("ads_get_ad_accounts", "ads_insights_anomaly_signal", "ads_library_search", "ads_get_ad_preview",
+                     "ads_account_get_activity_logs", "ads_experiment_list_tests", "ads_pixel_event_read",
+                     "ads_experiment_check_eligibility", "ads_catalog_get_product_set", "ads_get_ad_set"):
+            self.assertTrue(reads(name), name)
+        for name in ("ads_create_campaign", "ads_update_entity", "ads_get_and_update", "ads_boost_ig_post",
+                     "ads_fb_partner_permission_manager", "ads_pixel_event_delete", "ads_something_new", "ads_refresh_feed_list", ""):
+            self.assertFalse(reads(name), name)
+        self.assertTrue(reads("ads_something_new", readOnlyHint=True))            # Meta's own label settles it ...
+        self.assertFalse(reads("ads_get_something", readOnlyHint=False))
+        self.assertFalse(reads("ads_delete_something", readOnlyHint=True))        # ... but never against a change word
 
     def test_metas_own_tool_list_splits_into_reads_and_changes(self):
         # Every tool on Meta's "ad creation and management" page, as Meta names them.
@@ -78,8 +85,8 @@ class MetaAdsTests(unittest.TestCase):
         changes = ("ads_create_campaign ads_create_ad_set ads_create_ad ads_update_entity ads_activate_entity "
                    "ads_create_creative ads_boost_ig_post ads_create_custom_audience ads_update_custom_audience "
                    "ads_update_custom_audience_users ads_delete_custom_audience").split()
-        self.assertEqual([n for n in reads if not meta_ads.is_read_tool(n)], [])
-        self.assertEqual([n for n in changes if meta_ads.is_read_tool(n)], [])
+        self.assertEqual([n for n in reads if not meta_ads.is_read_tool({"name": n})], [])
+        self.assertEqual([n for n in changes if meta_ads.is_read_tool({"name": n})], [])
 
     def test_accounts_opens_a_session_and_sends_the_token_only_to_meta(self):
         fake = FakeMeta(answers={"ads_get_ad_accounts": {"content": [{"type": "text", "text": "act_1 Rides"}]}})
@@ -109,14 +116,34 @@ class MetaAdsTests(unittest.TestCase):
         self.assertIn("change-propose", text)
         self.assertEqual(fake.requests, [])
 
-    def test_tools_lists_only_reading_tools_across_pages(self):
-        fake = FakeMeta(tools=[{"name": "ads_get_ad_accounts", "description": "Accounts", "inputSchema": {}},
-                               {"name": "ads_create_campaign", "description": "Create"},
-                               {"name": "ads_insights_performance_trend", "description": "Trend"}])
+    def test_tools_shows_every_tool_and_the_named_ones_in_full(self):
+        many = [{"name": f"ads_new_{n}", "description": "x" * 500, "inputSchema": {"n": n}} for n in range(200)]
+        fake = FakeMeta(tools=[{"name": "ads_get_ad_accounts", "description": "Accounts"}, *many])
         code, text = run(["tools"], fake)
         self.assertEqual(code, 0, text)
-        self.assertEqual([t["name"] for t in json.loads(answer_of(text))],
-                         ["ads_get_ad_accounts", "ads_insights_performance_trend"])
+        self.assertIn("201 tools", text)
+        self.assertIn("- ads_get_ad_accounts (reads): Accounts", text)
+        self.assertTrue(all(f"- {tool['name']} (changes)" in text for tool in many))       # none cut off
+        code, text = run(["tools", "--tool", "ads_new_7"], fake)
+        self.assertEqual([(t["kind"], t["arguments"]) for t in json.loads(answer_of(text))], [("changes", {"n": 7})])
+        code, text = run(["tools", "--tool", "ads_nope"], fake)
+        self.assertEqual(code, 1)
+        self.assertIn("no tool ads_nope", text)
+
+    def test_a_tool_meta_adds_reads_with_no_change_here_and_an_unclear_one_needs_approval(self):
+        fake = FakeMeta(answers={"ads_list_brand_new": {"structuredContent": {"ok": 1}}, "ads_mystery": {}})
+        self.assertEqual(run(["call", "--tool", "ads_list_brand_new"], fake)[0], 0)
+        code, text = run(["call", "--tool", "ads_mystery"], fake)
+        self.assertEqual(code, 1)
+        self.assertIn("change-propose", text)
+        self.assertNotIn("ads_mystery", [body["params"].get("name") for _, body in fake.requests if "params" in body])
+        self.assertIn("no tool ads_get_nothing", run(["call", "--tool", "ads_get_nothing"], fake)[1])
+
+    def test_the_change_history_is_read_with_metas_own_arguments(self):
+        fake = FakeMeta(answers={"ads_account_get_activity_logs": {"structuredContent": {"activities": []}}})
+        code, text = run(["call", "--tool", "ads_account_get_activity_logs", "--args", '{"x": "1"}'], fake)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(fake.requests[-1][1]["params"]["arguments"]["x"], "1")
 
     def test_token_problems_say_what_the_admin_does(self):
         code, text = run(["accounts"], FakeMeta(status=401))

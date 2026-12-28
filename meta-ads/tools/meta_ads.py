@@ -5,13 +5,14 @@ Commands (run by Bob with the plugin's token as META_ACCESS_TOKEN):
   report --level L --period P [--vs previous] [--by day] [--breakdown publisher_platform] [--args '{...}']
                                     numbers, prepared the same way every time (tools/report.py); the account
                                     is this resource's (BOB_RESOURCE_ID) unless --account names another
-  tools [--changes]                 the reading tools, or those that make changes, with their arguments
+  tools [--changes] [--tool NAMES]  every tool Meta's server has, and whether it reads or changes; NAMES' arguments
   call TOOL --args '{"k": "v"}'     run one reading tool
   change-propose --changes FILE     calls of the tools that make changes, as a proposal to approve (changes.py)
 
-All of these only read: `call` takes a fixed list plus Meta's `ads_get_*` / `ads_insights_*` names. A tool that makes
-a change (CHANGE_TOOLS) is called only by `python -m apply change`, which Bob runs once a person approved the exact
-proposal. The token never leaves this process except to Meta.
+No list of Meta's tools is kept here, so one Meta adds works as it is. A tool is taken to read only when Meta labels it
+so or its name says so, and never when its name has a word for a change (is_read_tool). Everything else is a change: it
+is called only by `python -m apply change`, which Bob runs once a person approved the exact proposal. The token never
+leaves this process except to Meta.
 """
 from __future__ import annotations
 
@@ -31,14 +32,13 @@ SERVER = "https://mcp.facebook.com/ads"
 PROTOCOL = "2025-06-18"
 TIMEOUT = 120
 PRINT_LIMIT = 15000
-READ_TOOLS = frozenset({"ads_library_search", "ads_get_field_context"})
-READ_PREFIXES = ("ads_get_", "ads_insights_")
-WRITE_WORDS = frozenset({"create", "update", "edit", "activate", "pause", "delete", "remove", "boost", "set",
-                         "add", "upload", "duplicate", "archive", "publish", "send", "apply", "copy"})
-# Meta's tools a proposal may call. A new one is added here once someone has looked at what it does. Left out: changing,
-# filling or deleting a custom audience, as Bob can't yet check whose it is.
-CHANGE_TOOLS = frozenset({"ads_create_campaign", "ads_create_ad_set", "ads_create_ad", "ads_create_creative",
-                          "ads_update_entity", "ads_activate_entity", "ads_boost_ig_post", "ads_create_custom_audience"})
+READ_WORDS = frozenset({"get", "list", "read", "check", "search", "insights"})
+WRITE_WORDS = frozenset("""create update edit activate deactivate pause resume delete remove boost set add upload duplicate
+    archive unarchive publish unpublish send apply copy manage manager replace cancel enable disable start stop end run
+    launch submit share invite grant revoke assign approve reject import sync write upsert rename move toggle schedule
+    reset merge restore clear connect disconnect block unblock exclude include append mark refresh hide unhide swap
+    trigger generate process fix modify save put patch""".split())
+THINGS = (("ad_set", "adset"), ("product_set", "productset"))     # here "set" is a thing, not a change
 REFUSED = frozenset({-32600, -32601, -32602})   # JSON-RPC: the request itself was wrong, so nothing was done
 TOKEN_HELP = ("Your Admin needs to enter a new Meta system-user token (Employee role, "
               "ads_mcp_management with ads_read, or with ads_management to make changes) on the client's PLUGINS → meta-ads → CONNECTION.")
@@ -52,11 +52,21 @@ class UnclearError(MetaError):
     """Meta gave no clear answer: a change may or may not have been made."""
 
 
-def is_read_tool(name: str) -> bool:
-    """A Meta tool that only reads: listed, or named ads_get_* / ads_insights_*, and no word of its name a change."""
-    if WRITE_WORDS & set(name.lower().split("_")):
+def words(name: str) -> set[str]:
+    """The words of a tool's name."""
+    name = name.lower()
+    for written, thing in THINGS:
+        name = name.replace(written, thing)
+    return set(name.split("_"))
+
+
+def is_read_tool(tool: dict) -> bool:
+    """Whether a tool, as Meta's server describes it, only reads. Not sure means no: then it needs an approval."""
+    said = words(str(tool.get("name", "")))
+    if said & WRITE_WORDS:
         return False
-    return name in READ_TOOLS or name.startswith(READ_PREFIXES)
+    label = (tool.get("annotations") or {}).get("readOnlyHint")
+    return label if isinstance(label, bool) else bool(said & READ_WORDS)
 
 
 class MetaAds:
@@ -71,6 +81,7 @@ class MetaAds:
             "Accept": "application/json, text/event-stream", "User-Agent": "bob-meta-ads/1"})
         self.session = ""
         self.next_id = 0
+        self.offered: dict[str, dict] | None = None
         # Meta asks for one id per conversation on every tool call; a run is Bob's unit, so one per run.
         self.conversation = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(20))
 
@@ -82,24 +93,38 @@ class MetaAds:
                                      "clientInfo": {"name": "bob-meta-ads", "version": "1"}})
         self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-    def all_tools(self) -> list[dict]:
-        found, cursor = [], None
-        while True:
-            page = self._request("tools/list", {"cursor": cursor} if cursor else {})
-            found += page.get("tools", [])
-            cursor = page.get("nextCursor")
-            if not cursor:
-                return found
+    def tools(self) -> dict[str, dict]:
+        """Every tool Meta's server has now, by name."""
+        if self.offered is None:
+            found, cursor = {}, None
+            while True:
+                page = self._request("tools/list", {"cursor": cursor} if cursor else {})
+                found.update({str(tool.get("name", "")): tool for tool in page.get("tools", [])})
+                cursor = page.get("nextCursor")
+                if not cursor:
+                    break
+            self.offered = found
+        return self.offered
 
     def call(self, name: str, arguments: dict) -> dict:
-        if not is_read_tool(name):
-            raise MetaError(_not_reading(name))
-        return self._call(name, arguments)
+        """Run the reading tool the agent named, as Meta's server describes it now."""
+        if name in self.tools() and not is_read_tool(self.tools()[name]):
+            raise MetaError(_makes_a_change(name))
+        return self._offered(name, arguments)
 
     def change(self, name: str, arguments: dict) -> dict:
         """Call a tool that makes a change. Only apply/ does, with an approved proposal."""
-        if name not in CHANGE_TOOLS:
-            raise MetaError(f"{name} is not a tool meta-ads makes changes with")
+        return self._offered(name, arguments)
+
+    def _offered(self, name: str, arguments: dict) -> dict:
+        if name not in self.tools():
+            raise MetaError(f"Meta's server has no tool {name or '(none named)'} for this token; `tools` lists what it has.")
+        return self._call(name, arguments)
+
+    def read(self, name: str, arguments: dict) -> dict:
+        """One of the reading tools this plugin's own code uses."""
+        if not is_read_tool({"name": name}):
+            raise MetaError(_makes_a_change(name))
         return self._call(name, arguments)
 
     def _call(self, name: str, arguments: dict) -> dict:
@@ -108,7 +133,7 @@ class MetaAds:
 
     def answer(self, name: str, arguments: dict) -> dict:
         """A reading tool's answer as data (its structured content, else its text parsed as JSON)."""
-        result = self.call(name, arguments)
+        result = self.read(name, arguments)
         if result.get("isError"):
             raise MetaError(f"Meta couldn't do that: {result_text(result)[:2000]}")
         if isinstance(result.get("structuredContent"), dict):
@@ -147,10 +172,28 @@ class MetaAds:
         return reply
 
 
-def _not_reading(name: str) -> str:
-    if name in CHANGE_TOOLS:
-        return f"{name} makes a change: put it in `change-propose`; it goes live once the person approves it."
-    return f"{name or 'That'} is not a reading tool, and not a change meta-ads makes: use Ads Manager."
+def _makes_a_change(name: str) -> str:
+    return (f"{name} isn't clearly a reading tool, so it needs an approval: put it in `change-propose`; it goes live once "
+            "the person approves it.")
+
+
+def _tools(client: MetaAds, args: argparse.Namespace) -> str:
+    """One line for every tool, never cut short, with all their arguments in a file; or the named tools in full."""
+    offered = client.tools()
+    names = [name.strip() for name in args.tool.split(",") if name.strip()]
+    missing = [name for name in names if name not in offered]
+    if missing:
+        raise MetaError(f"Meta's server has no tool {', '.join(missing)} for this token; `tools` lists what it has.")
+    listed = [{"name": name, "kind": "reads" if is_read_tool(tool) else "changes",
+               "description": tool.get("description", ""), "arguments": tool.get("inputSchema", {})}
+              for name, tool in offered.items() if (name in names if names else not (args.changes and is_read_tool(tool)))]
+    full = json.dumps(listed, indent=1, ensure_ascii=False)
+    if names:
+        return show(full, "tools")
+    path = save(full, "tools")
+    lines = [f"- {tool['name']} ({tool['kind']}): {' '.join(str(tool['description']).split())[:140]}" for tool in listed]
+    return "\n".join([f"{len(listed)} tools. `reads` run with `call`; `changes` go through `change-propose`.", *lines, "",
+                      f"Arguments: `tools --tool <name>[,<name>]`, or all of them in {path}"])
 
 
 def _refusal(reply: httpx.Response) -> str:
@@ -198,14 +241,19 @@ def result_text(result: dict) -> str:
 def show(text: str, label: str) -> str:
     """Every answer is saved to the run's output folder, so it is read from the file, never copied by hand; it is
     printed in full when short, and its start when long."""
+    path = save(text, label)
+    if len(text) <= PRINT_LIMIT:
+        return f"{text}\n\n(saved: {path})"
+    return f"{text[:PRINT_LIMIT]}\n… (cut at {PRINT_LIMIT} characters; the whole answer is in {path})"
+
+
+def save(text: str, label: str) -> Path:
     folder = Path(os.environ.get("BOB_OUTPUT_DIR") or ".")
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
     path = folder / f"meta-{re.sub(r'[^a-z0-9_-]', '-', label.lower())}-{stamp}.json"
     path.write_text(text)
-    if len(text) <= PRINT_LIMIT:
-        return f"{text}\n\n(saved: {path})"
-    return f"{text[:PRINT_LIMIT]}\n… (cut at {PRINT_LIMIT} characters; the whole answer is in {path})"
+    return path
 
 
 def _arguments(raw: str) -> dict:
@@ -222,8 +270,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="meta_ads", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("accounts")
-    tools = sub.add_parser("tools", help="Meta's tools, each with its arguments")
-    tools.add_argument("--changes", action="store_true", help="the tools that make changes, for change-propose")
+    tools = sub.add_parser("tools", help="every tool Meta's server has, and whether it reads or changes")
+    tools.add_argument("--changes", action="store_true", help="only the tools that make changes")
+    tools.add_argument("--tool", default="", help="these tools' arguments in full: names, comma separated")
     call = sub.add_parser("call")
     call.add_argument("name", nargs="?", default="", help="the reading tool, or give it as --tool")
     call.add_argument("--tool", default="", help="the reading tool's name")
@@ -289,22 +338,18 @@ def run(argv: list[str], transport: httpx.BaseTransport | None = None) -> tuple[
     try:
         if args.command == "call":
             args.tool = args.tool or args.name
-            if not is_read_tool(args.tool):
-                raise MetaError(_not_reading(args.tool))
+            if words(args.tool) & WRITE_WORDS:
+                raise MetaError(_makes_a_change(args.tool))
         arguments = _arguments(args.args) if args.command == "call" else {}
         client = MetaAds(os.environ.get("META_ACCESS_TOKEN", ""), transport=transport)
         client.start()
         if args.command == "tools":
-            wanted = CHANGE_TOOLS.__contains__ if args.changes else is_read_tool
-            listed = [{"name": t.get("name"), "description": t.get("description", ""),
-                       "arguments": t.get("inputSchema", {})} for t in client.all_tools()
-                      if wanted(str(t.get("name", "")))]
-            return 0, show(json.dumps(listed, indent=1, ensure_ascii=False), "tools")
+            return 0, _tools(client, args)
         if args.command == "change-propose":
             return 0, _propose(client, args)
         if args.command == "report":
             return 0, _report(client, args)
-        result = client.call("ads_get_ad_accounts", {}) if args.command == "accounts" else client.call(args.tool, arguments)
+        result = client.read("ads_get_ad_accounts", {}) if args.command == "accounts" else client.call(args.tool, arguments)
         text = result_text(result)
         if result.get("isError"):
             return 1, f"Meta couldn't do that: {text[:2000]}"

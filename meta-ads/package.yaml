@@ -1,10 +1,11 @@
 name: meta-ads
-version: 4                 # this plugin's release; each release has a CHANGELOG.md entry
+version: 5                 # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.3
 owner: bob
 use_when: >-
   Meta (Facebook and Instagram) ads: ad accounts, campaign, ad set and ad performance with breakdowns and date
-  ranges, trends, anomalies, benchmarks, opportunity score, creatives and audiences; and changes to them: budgets,
+  ranges, trends, anomalies, benchmarks, opportunity score, creatives, audiences, and the history of what was changed,
+  when and by whom; and changes to them: budgets,
   bids, names, turning on or pausing, and new campaigns, ad sets, ads, creatives and custom audiences. Changes go
   live after approval.
 writes: change
@@ -73,15 +74,20 @@ commands:                    # each: what it runs, what it does, the --options i
   tools:
     run: python run.py tools
     needs: network
-    about: Meta's reading tools with their arguments as they are today, or with --changes the ones that make changes
+    about: Every tool Meta's server has today and whether it reads or makes changes, or the full arguments of the ones
+      named
     args:
       changes:
         type: flag
-        about: the tools that make changes, for change-propose
+        about: only the tools that make changes
+      tool:
+        type: text
+        about: these tools' arguments in full - names, separated by commas
   call:
     run: python run.py call
     needs: network
-    about: Run one of Meta's reading tools (anomalies, trends, benchmarks, creatives, previews, audiences)
+    about: Run one of Meta's reading tools (change history, anomalies, trends, benchmarks, creatives,
+      previews, audiences)
     args:
       tool:
         type: text
@@ -93,14 +99,14 @@ commands:                    # each: what it runs, what it does, the --options i
   change-propose:
     run: python run.py change-propose
     needs: network
-    about: Save changes to Meta ads as one proposal to approve - calls of Meta's own tools that create, update or turn
-      on campaigns, ad sets, ads and creatives. It checks them against Meta's own list of arguments and the live
+    about: Save changes to Meta ads as one proposal to approve - calls of any of Meta's own tools that isn't clearly for
+      reading. It checks them against Meta's own list of arguments and the live
       account and changes nothing on Meta. One problem saves nothing
     args:
       changes:
         type: text
         about: 'a JSON file or JSON: [{"tool": ..., "args": {...}, "rationale": ...}, ...], with Meta''s own argument
-          names from tools --changes. "$1.id" in an argument is the id change 1 creates'
+          names from tools --tool <name>. "$1.id" in an argument is the id change 1 creates'
         required: true
       rationale:
         type: text

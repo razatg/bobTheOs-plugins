@@ -1,7 +1,7 @@
 """Changes to Meta ads as calls of Meta's own MCP tools: what `change-propose` and `change-apply` share.
 
-A change is {tool, args, rationale}: one of CHANGE_TOOLS, with Meta's own argument names. Those arguments are not
-written here, because Meta changes them: each call is checked against the list Meta's server gives at that moment.
+A change is {tool, args, rationale}: any tool of Meta's that isn't clearly for reading, with Meta's own argument names.
+Neither is listed here, because Meta changes them: each call is checked against what Meta's server says at that moment.
 "$1.id" anywhere in the arguments is the id change 1 creates.
 
 Bob's own rules are few: a change stays in the chat's ad account, leaves alone what the account excludes, and is not
@@ -15,14 +15,14 @@ import re
 from pathlib import Path
 
 from helpers.dates import today
-from meta_ads import CHANGE_TOOLS, MetaError, result_text
+from meta_ads import MetaError, is_read_tool, result_text, words
 from report import ReportError, fetch
 
-CREATES = {      # the tool -> the names Meta may give the new id, before plain `id`
-    "ads_create_campaign": ("campaign_id",), "ads_create_ad_set": ("ad_set_id", "adset_id"),
-    "ads_create_ad": ("ad_id",), "ads_create_creative": ("creative_id", "ad_creative_id"),
-    "ads_create_custom_audience": ("custom_audience_id", "audience_id"), "ads_boost_ig_post": ("ad_id", "campaign_id")}
-EXISTING = {"ads_update_entity", "ads_activate_entity"}     # these change a campaign, ad set or ad there is
+CREATES = frozenset({"create", "boost", "duplicate", "upload"})        # words of a tool that makes something new
+ALTERS = frozenset({"update", "edit", "delete", "remove", "archive"})    # ... unless its name has one of these
+AD_PARTS = frozenset({"campaign", "ad_set", "ad", "creative", "custom_audience", "ig_post"})   # what makes up ads
+DELETES = frozenset({"delete", "remove", "clear", "reset"})
+TURNS_ON = frozenset({"activate", "resume", "enable", "start", "launch"})
 SETUP = {
     "campaign": ["id", "name", "effective_status", "bid_strategy", "daily_budget", "lifetime_budget"],
     "adset": ["id", "name", "campaign_id", "effective_status", "bid_strategy", "bid_amount", "daily_budget",
@@ -32,8 +32,8 @@ REFERENCE = re.compile(r"\$(\d+)\.id\b")
 ACCOUNT = re.compile(r"^(ad_?)?account(_id)?s?$|^act(_id)?$")
 ENTITY = re.compile(r"^(campaign|ad_?set|ad|entity)_ids?$")
 ANY_ID = re.compile(r"(^|_)ids?$")
-# ids of things that are not campaigns, ad sets or ads; Meta checks that the account may use them
-OTHER = re.compile(r"(^|_)(page|pixel|app|application|creative|audience|video|image|instagram|ig|post|media|story|"
+# ids of things that are not campaigns, ad sets or ads
+OTHER = re.compile(r"(?:^|_)(page|pixel|app|application|creative|audience|video|image|instagram|ig|post|media|story|"
                    r"catalog|product|business|user|actor|conversation|dataset|event|form)s?_")
 MONEY = re.compile(r"budget|bid|amount|cap|spend")
 TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list, "object": dict}
@@ -41,6 +41,16 @@ TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool,
 
 class ChangeError(Exception):
     """The changes can't be proposed or made live as given; nothing was sent."""
+
+
+def creates(tool: str) -> bool:
+    """Whether a tool makes something new, by its name."""
+    return bool(words(tool) & CREATES) and not words(tool) & ALTERS
+
+
+def made(tool: str) -> str:
+    """What a tool makes, by its name: ads_create_ad_set makes an ad_set."""
+    return re.split("|".join(sorted(CREATES)), tool)[-1].strip("_")
 
 
 def account_number(value: object) -> str:
@@ -78,12 +88,12 @@ class Checker:
     def __init__(self, client, account: str, goals: dict):
         self.client, self.account = client, account
         self.excluded = {str(item) for item in goals.get("excluded_entities") or []}
-        self.schemas = {str(tool.get("name")): tool.get("inputSchema") or {} for tool in client.all_tools()}
+        self.tools = client.tools()
         self.found: dict[str, dict | None] = {}
         self.trouble: dict[str, str] = {}
 
     def schema(self, tool: str) -> dict:
-        return self.schemas.get(tool) or {}
+        return (self.tools.get(tool) or {}).get("inputSchema") or {}
 
     def with_account(self, tool: str, args: dict) -> dict:
         """The arguments with the chat's ad account filled in where the tool takes one."""
@@ -94,21 +104,21 @@ class Checker:
     def check(self, number: int, change: dict, changes: list[dict]) -> tuple[dict[str, dict], list[str]]:
         """The campaigns, ad sets and ads the change names, as they are now, and what stops it."""
         tool, args = change["tool"], change["args"]
-        if tool not in CHANGE_TOOLS:
-            return {}, [f"not a tool meta-ads makes changes with (those are {', '.join(sorted(CHANGE_TOOLS))})"]
-        if tool not in self.schemas:
-            return {}, ["Meta's server doesn't offer this tool to the client's token"]
+        if tool not in self.tools:
+            return {}, ["Meta's server has no such tool for the client's token"]
+        if is_read_tool(self.tools[tool]):
+            return {}, ["it only reads: run it with `call`"]
         problems = schema_errors(self.schema(tool), args)
         refers = references(args)
         problems += [f"${n}.id must be an earlier change that creates something" for n in refers
-                     if not 1 <= n < number or changes[n - 1]["tool"] not in CREATES]
+                     if not 1 <= n < number or not creates(changes[n - 1]["tool"])]
         accounts = _accounts(args)
         if any(value != self.account for value in accounts):
             problems.append(f"it names another ad account than the chat's ({self.account})")
         ids = entity_ids(args)
-        if not (ids or refers or (accounts and tool not in EXISTING)):
-            problems.append("it must name the campaign, ad set or ad it changes" if tool in EXISTING
-                            else "nothing in it says which ad account it is for")
+        if not (ids or refers or accounts):
+            problems.append("nothing in it says which ad account it is for")
+        problems += unchecked(tool, args)
         entities = {entity: row for entity in ids if (row := self.entity(entity))}
         problems += [f"{entity} is not a campaign, ad set or ad Bob can read in this ad account"
                      + (f" ({self.trouble[entity]})" if entity in self.trouble else "")
@@ -218,6 +228,24 @@ def entity_ids(args: dict) -> list[str]:
     return list(dict.fromkeys(item for value in named for item in _values(value) if not REFERENCE.search(item)))
 
 
+def unchecked(tool: str, args: dict) -> list[str]:
+    """Why Bob can't tell that what a call changes is the ad account's; empty when it can. It can for campaigns, ad sets
+    and ads, which it looks up, and for what an earlier change of the same proposal makes. A new part of an ad may use a
+    page, pixel or catalog, since Meta checks the account may; anything else may not touch one."""
+    ids = {key: _values(value) for key, value in _pairs(args) if ANY_ID.search(key) and not ACCOUNT.match(key)}
+    ours = {key for key, values in ids.items() if values and all(REFERENCE.fullmatch(value) for value in values)}
+    others = {key: match.group(1) for key in ids if key not in ours and not ENTITY.match(key)
+              and (match := OTHER.search(key))}
+    if creates(tool):
+        names = [] if made(tool) in AD_PARTS else sorted(others)
+    else:
+        names = sorted(key for key, thing in others.items() if any(word.startswith(thing) for word in words(tool)))
+        if not (ours or entity_ids(args)):
+            names = sorted(others) or ["what it changes"]
+    return [f"Bob can't check that {name} is this ad account's, so it doesn't make this change: use Ads Manager"
+            for name in names]
+
+
 def references(args: dict) -> list[int]:
     return sorted({int(number) for number in REFERENCE.findall(json.dumps(args))})
 
@@ -242,10 +270,10 @@ def resolved(args: dict, made: dict[int, str], schema: dict) -> dict:
 
 def moved(change: dict, now: dict[str, dict]) -> list[str]:
     """What the change sets that is no longer as it was when it was proposed."""
-    if change["tool"] not in EXISTING:
+    if creates(change["tool"]):
         return []
     names = {key for key, _ in _pairs(change["args"])}
-    if change["tool"] == "ads_activate_entity" or "status" in names:
+    if words(change["tool"]) & TURNS_ON or "status" in names:
         names.add("effective_status")
     return [f"{before.get('name') or entity}: {key} was {before[key]} when proposed and is {now[entity].get(key)} now"
             for entity, before in (change.get("entities") or {}).items() if entity in now
@@ -267,12 +295,21 @@ def refusal(answer: dict) -> str:
     return ""
 
 
-def made_id(tool: str, answer: dict) -> str:
-    """The id of what a create tool made: Meta's name for it, else a plain `id`, at the top or one level down."""
+def made_id(tool: str, args: dict, answer: dict) -> str:
+    """The id of what a tool made, at the top of Meta's answer or one level down: under the thing's own name
+    (campaign_id), else a plain `id`, else the one id in the answer that wasn't sent. Empty when that isn't certain."""
     data = _data(answer)
     places = [data, *(value for value in data.values() if isinstance(value, dict))]
-    return next((str(place[name]) for name in (*CREATES[tool], "id") for place in places
-                 if str(place.get(name) or "").isdigit()), "")
+    ids = [(key, str(value)) for place in places for key, value in place.items()
+           if ANY_ID.search(key) and not ACCOUNT.match(key) and str(value).isdigit()]
+    thing = made(tool)
+    for name in (f"{thing}_id", f"{thing.replace('_', '')}_id", "id"):
+        found = [value for key, value in ids if key == name]
+        if found:
+            return found[0]
+    sent = json.dumps(args)
+    new = {value for _, value in ids if value not in sent}
+    return new.pop() if len(new) == 1 else ""
 
 
 # ---- the proposal ----------------------------------------------------------------------------------------
@@ -299,7 +336,7 @@ def propose(client, value: str, rationale: str, env: dict[str, str]) -> str:
 
 
 def spends(change: dict) -> bool:
-    return change["tool"] == "ads_activate_entity" or any(
+    return bool(words(change["tool"]) & TURNS_ON) or any(
         "status" in key and str(value).upper() in ("ACTIVE", "ENABLED") for key, value in _pairs(change["args"]))
 
 
@@ -307,16 +344,18 @@ def what(change: dict) -> str:
     """A change in a few words: `create ad set Pune Christmas in Bike Pune`."""
     names = ", ".join(str(row.get("name") or entity) for entity, row in (change.get("entities") or {}).items())
     words = change["tool"].removeprefix("ads_").replace("_", " ")
-    if change["tool"] in CREATES:
+    if creates(change["tool"]):
         return " ".join(filter(None, [words, str(change["args"].get("name") or ""), names and f"in {names}"]))
     return f"{words} {names or 'what an earlier change makes'}"
 
 
 def page(title: str, account: str, changes: list[dict], checker: Checker) -> str:
     live = [f"#{number} {what(change)}" for number, change in enumerate(changes, 1) if spends(change)]
+    gone = [f"#{number} {what(change)}" for number, change in enumerate(changes, 1) if words(change["tool"]) & DELETES]
     parts = [f"{title} in ad account {account}, sent one at a time in this order.",
              f"Turned on, so it can spend as soon as it goes live: {'; '.join(live)}." if live else
              "Nothing here is set to turn on.",
+             *([f"DELETES, which may not be undone: {'; '.join(gone)}."] if gone else []),
              "The arguments fit Meta's own list, and the values now were read from the account. Meta has no test mode "
              "here: it checks the change itself only when it is sent."]
     for number, change in enumerate(changes, 1):
