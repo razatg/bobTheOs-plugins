@@ -72,10 +72,24 @@ coincide; the most likely cause in a sentence; and what to look at before changi
 
 ## Creatives: writing new text
 
-One new line per asset, written from that asset's own evidence (its text, its numbers, its ad group):
+One new line per asset, written from that asset's own evidence: the line it replaces (what it tried to say, and why
+it is LOW against the campaign), its ad group (the use case, the place, the language) and the ad's other text, so the
+new line says the same job better rather than something unrelated.
+
+How good copy reads:
+
+- **Benefit and offer first.** The outcome the person gets, and the offer if there is a true one, in the first words,
+  not behind wordplay.
+- **Specific, not hype.** A concrete fact (a price, a time, a place, a real product detail) beats an adjective. Use
+  only facts you have: the current text, the account's settings and notes, the person. Never invent a number or an
+  offer.
+- **Human, to one person.** Plain and conversational, as if to one smart customer; not templated.
+- **Useful before selling.** Where there is room (a description), a practical reason or tip beats self-praise.
+- **Plain and quick.** Short words, one idea, one clear action, readable at a glance on a phone.
+
+The limits:
 
 - Headlines up to 30 characters, descriptions up to 90 (`ads-propose` refuses longer ones).
-- Lead with a specific app benefit, not a generic phrase.
 - Each line works on its own and beside the ad's other text and images.
 - Keep a proper noun in the current text (a place, a landmark, a neighbourhood): change the words around it, never
   swap it for a generic term. Keep the account's protected names and true offers.

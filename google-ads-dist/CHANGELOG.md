@@ -1,5 +1,11 @@
 # Changelog
 
+## 10
+
+- Writing new ad text: each line is written from the line it replaces (what it tried to say, why it is LOW), its ad
+  group and the ad's other text, by five principles: benefit and offer first; specific facts, never invented; human,
+  to one person; useful before selling; plain and quick on a phone.
+
 ## 9
 
 - `fetch --again` no longer pulls the account as it is now (inventories, setup, bid inputs, change history) when it
