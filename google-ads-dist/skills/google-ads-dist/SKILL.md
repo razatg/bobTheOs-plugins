@@ -116,7 +116,7 @@ budget method as code, which runs as it is (`script --file bid_recommendations.p
 ## Changing bids and budgets
 
 Agree the changes with the person, then `bid-budget-propose --changes <a CSV or JSON: campaign_id, target_cpa and/or
-daily_budget, rationale>`. A script can save that CSV beside itself. It saves a proposal; it goes live only after the
+daily_budget, rationale>`. `output()` saves each table a script shows as a CSV and prints its path: pass that path. It saves a proposal; it goes live only after the
 person approves it, with `bid-budget-apply` through `bob_make_live`. Live values are checked again then.
 
 ## What the person gives, in any form
@@ -142,8 +142,10 @@ description ("festive, mention the offer"). You turn it into the command's input
 (HEADLINE, DESCRIPTION, IMAGE or VIDEO), old, new, source, rationale`. Empty old adds new; empty new takes old out;
 both replace. For an image or video, old is its asset id in the ad. Which ads and what goes in them are yours and the
 person's to decide (`references/methods.md` has the method for text). Never retype ids or old text: have the script that
-found the ads output the edits as a table with these columns (ad_id from the pull, old from its text, new written in
-the script; other columns are ignored), and pass the CSV it saved to `--changes`.
+found the ads output the edits as a table with these columns (ad_id from the pull, old from its text; other columns
+are ignored), and pass the CSV it saved to `--changes`. The new text is yours, not the script's: write each line by
+the copy method in `references/methods.md`, into a small file keyed by asset id that the script joins in. Never
+generate copy with rules or templates in code.
 
 - It needs today's pull of what the edits touch: `creative_text_inventory` for headlines and descriptions,
   `creative_image_inventory` for images, `creative_video_inventory` for videos. If any is missing it names them all.

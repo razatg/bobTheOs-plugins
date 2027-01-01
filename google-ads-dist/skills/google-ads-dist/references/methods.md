@@ -83,8 +83,9 @@ One new line per asset, written from that asset's own evidence (its text, its nu
   ad Google refuses it. It can show what works; the new line is yours.
 - Natural punctuation, few exclamation marks: guidance, not a rule.
 
-Then have the script that chose the assets write the edits table (ad_id, field, old, new, source, rationale) and pass
-its saved CSV to `ads-propose`, so no id or old text is retyped. Text, images and videos can be changed here
+You write each line yourself; a rule or template in code is not writing. Put them in a small file keyed by asset id,
+then have the script that chose the assets join it in and write the edits table (ad_id, field, old, new, source,
+rationale). Pass the CSV `output()` saved to `ads-propose`, so no id or old text is retyped. Text, images and videos can be changed here
 (`ads-propose`), and new ad groups added (`campaign-propose`).
 
 ## Bids and budgets
