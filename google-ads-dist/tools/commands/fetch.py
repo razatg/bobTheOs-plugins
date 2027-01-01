@@ -7,8 +7,8 @@
 
 A daily query is pulled in pieces of at most 7 days, so one pull never makes a burst of rows. A window already
 pulled is current and not pulled again; --again is for when the person says the numbers changed (newer data wins
-when read). The datasets of the account as it is now
-(gads.data.CURRENT) and change_history are pulled again unless pulled today after the last change Bob made live.
+when read). The datasets of the account as it is now (gads.data.CURRENT) and change_history have no period: one
+pulled today after the last change Bob made live is current whatever the dates, and --again does not pull it.
 """
 
 from __future__ import annotations
@@ -84,14 +84,24 @@ def _pieces(query: str, start: dt.date, end: dt.date) -> list[tuple[dt.date, dt.
     return pieces
 
 
-def _pull(query: str, start: dt.date, end: dt.date, config: str, *, again: bool) -> None:
-    same = [pull for pull in pulls(query) if pull.start == start and pull.end == end]
+def _current(query: str, start: dt.date, end: dt.date) -> list:
+    """Pulls that still hold: the same window, or for the account as it is now, any pulled today after the last
+    change Bob made live (its dates mean nothing)."""
+    if query not in NOW:
+        return [pull for pull in pulls(query) if pull.start == start and pull.end == end]
     changed = changed_at()
-    fresh = [pull for pull in same if pull.pulled_at.date() >= today() and not (changed and pull.pulled_at < changed)]
-    current = fresh if query in NOW else same
-    if current and not again:
-        since = "; nothing made live since" if query in NOW else ""
-        print(f"{query} {start}..{end}: current (pulled {current[0].pulled_at:%Y-%m-%d %H:%M}{since})")
+    return [pull for pull in pulls(query) if pull.pulled_at.date() >= today() and not (changed and pull.pulled_at < changed)]
+
+
+def _pull(query: str, start: dt.date, end: dt.date, config: str, *, again: bool) -> None:
+    current = _current(query, start, end)
+    if current and (query in NOW or not again):
+        when = f"{current[0].pulled_at:%Y-%m-%d %H:%M}"
+        if query in NOW:
+            note = ": --again pulls it only after a change goes live, or tomorrow" if again else ""
+            print(f"{query}: current (pulled {when}; nothing made live since){note}")
+        else:
+            print(f"{query} {start}..{end}: current (pulled {when})")
         return
     folder = raw_dir() / query
     folder.mkdir(parents=True, exist_ok=True)

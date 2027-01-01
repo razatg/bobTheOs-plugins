@@ -1,5 +1,11 @@
 # Changelog
 
+## 9
+
+- `fetch --again` no longer pulls the account as it is now (inventories, setup, bid inputs, change history) when it
+  was pulled today after the last change made live: it says it is current and when --again will pull. Those datasets
+  have no period, so a pull from today is current whatever dates are given. `--again` still pulls a period again.
+
 ## 8
 
 - The skill says where a script's tables go: `output()` saves each as a CSV and prints its path (a script can't

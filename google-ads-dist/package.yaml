@@ -1,5 +1,5 @@
 name: google-ads-dist
-version: 8                 # this plugin's release; each release has a CHANGELOG.md entry
+version: 9                 # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.3
 owner: engineering
 use_when: >-
@@ -85,7 +85,7 @@ commands:                    # each: what it runs, what it does, the --options i
     run: python run.py fetch
     needs: network
     about: Pull Google Ads data for the account with your own sign-in. A daily query in pieces of 7 days; a whole-period
-      query for exactly the dates given. A window already pulled is skipped unless --again
+      query for exactly the dates given. What was already pulled is current and not pulled again
     args:
       query:
         type: text
@@ -111,7 +111,7 @@ commands:                    # each: what it runs, what it does, the --options i
           bids and budgets, and 14 days of change history
       again:
         type: flag
-        about: pull a window again even if it was pulled before
+        about: only when the person says a period's numbers changed; data of the account as it is now, pulled today after the last change made live, is never pulled again
   check-config:
     run: python run.py check-config
     about: Is this account ready - its settings, your sign-in and what is pulled - without printing any key

@@ -1,3 +1,4 @@
+import datetime as dt
 """fetch pulls in pieces and skips what is pulled; bid-budget-propose fills in today's values and keeps only real changes."""
 
 import argparse
@@ -41,6 +42,27 @@ class FetchTests(Account):
         run.assert_not_called()
         self.assertIn("current (pulled", out.getvalue())
         self.assertNotIn("--again", out.getvalue())
+
+    def test_the_account_as_it_is_now_pulled_today_is_current_whatever_the_dates_or_again(self):
+        self.pull("creative_text_inventory", "2026-12-09", "2026-12-15", [{"ad_id": 1, "text": "Ride"}], run="20261216T090000")   # today
+        said = []
+        for start, end, again in (("2026-11-30", "2026-12-06", True), ("2026-12-09", "2026-12-15", False)):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), mock.patch.object(fetch.subprocess, "run") as run:
+                fetch._pull("creative_text_inventory", dt.date.fromisoformat(start), dt.date.fromisoformat(end),
+                            "config.yaml", again=again)
+            run.assert_not_called()
+            said.append(out.getvalue())
+        self.assertIn("current (pulled 2026-12-16 09:00; nothing made live since): --again pulls it only after", said[0])
+        self.assertNotIn("--again", said[1])
+
+    def test_a_period_pulled_before_is_pulled_again_when_asked(self):
+        self.pull("campaign_daily", "2026-12-09", "2026-12-15", self.campaign_days(9, 7))
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(fetch.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=1, stdout="", stderr="boom")
+            with self.assertRaises(CommandError):
+                fetch._pull("campaign_daily", dt.date(2026, 12, 9), dt.date(2026, 12, 15), "config.yaml", again=True)
+        run.assert_called_once()
 
     def test_the_config_uses_the_sign_in_and_the_manager_account(self):
         sign_in = self.data.parent / "sign-in.json"
