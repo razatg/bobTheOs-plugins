@@ -2,6 +2,12 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 10
+
+- Ad copy is written from the line it replaces, its ad group and the ad's other text, by five principles (in the copy
+  rules and in every prompt file `suggest-creative-copy` writes): benefit and offer first; specific facts, never
+  invented; human, to one person; useful before selling; plain and quick on a phone.
+
 ## 9
 
 - **Any bid or budget change can be proposed in one step.** `bid-budget-propose --changes` takes a CSV or JSON file, or

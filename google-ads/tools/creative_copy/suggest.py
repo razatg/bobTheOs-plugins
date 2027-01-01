@@ -181,7 +181,12 @@ def suggest_creative_copy(args: argparse.Namespace) -> None:
     _rules_header = [
         "App campaign copy rules:",
         "- HEADLINE ≤ 30 chars, DESCRIPTION ≤ 90 chars",
-        "- Lead with a specific app benefit — not a generic phrase",
+        "- Write from the line you replace: what it tried to say and why it trails its campaign, its ad group (use case, place, language) and the ad's other text. The new line does the same job better.",
+        '- Benefit and offer first: the outcome the person gets, and the offer if there is a true one, in the first words, not behind wordplay.',
+        "- Specific, not hype: a concrete fact (a price, a time, a place, a real product detail) beats an adjective. Use only facts you have (the current text, the account's settings and notes, the person); never invent a number or an offer.",
+        '- Human, to one person: plain and conversational, as if to one smart customer; not templated.',
+        '- Useful before selling: where there is room (a description), a practical reason or tip beats self-praise.',
+        '- Plain and quick: short words, one idea, one clear action, readable at a glance on a phone.',
         "- Each asset must work standalone AND in combination with other assets and images",
         "- Every DESCRIPTION must end with punctuation (. or !) — max 1 exclamation mark per asset",
         "- Do not copy text already GOOD or BEST in the same ad group",
