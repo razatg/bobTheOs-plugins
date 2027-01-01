@@ -1,5 +1,5 @@
 name: google-ads-dist
-version: 4                 # this plugin's release; each release has a CHANGELOG.md entry
+version: 5                 # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.3
 owner: engineering
 use_when: >-
@@ -89,7 +89,13 @@ commands:                    # each: what it runs, what it does, the --options i
     args:
       query:
         type: text
-        about: the dataset's name (a file in tools/gads/queries/, without .sql); or use --all
+        about: the dataset's name (a file in tools/gads/queries/, or one pulled before with --gaql, without .sql); or
+          use --gaql or --all
+      gaql:
+        type: text
+        about: your own Google Ads query, a .sql file written in this conversation; its name becomes the dataset's.
+          One SELECT from a resource the plugin's queries read, every column named with AS, dates as segments.date
+          BETWEEN "{start_date}" AND "{end_date}"; at most 100,000 rows
       from:
         type: text
         about: first day, YYYY-MM-DD
@@ -117,7 +123,8 @@ commands:                    # each: what it runs, what it does, the --options i
     args:
       file:
         type: text
-        about: the script, a .py file written in this conversation
+        about: the script, a .py file written in this conversation, or one of the plugin's examples by name
+          (copy_candidates.py)
         required: true
   bid-budget-propose:
     run: python run.py bid-budget-propose

@@ -3,6 +3,7 @@
     fetch --query campaign_daily --from 2026-12-01 --to 2026-12-14
     fetch --query campaign_network_period --from 2026-12-07 --to 2026-12-13   (a whole-period query: those dates)
     fetch --all                                                               (what most questions need)
+    fetch --gaql low_text.sql --from 2026-12-17 --to 2026-12-30               (the agent's own query: gaql.py)
 
 A daily query is pulled in pieces of at most 7 days, so one pull never makes a burst of rows. A window already
 pulled is pulled again only with --again (newer data wins when read). The datasets of the account as it is now
@@ -24,9 +25,10 @@ import tempfile
 from pathlib import Path
 
 from .errors import die
+from .gaql import ROW_LIMIT, limited, own_query
 from gads import account
 from gads.data import CURRENT, datasets, pulls
-from gads.paths import QUERIES, changed_at, raw_dir, today
+from gads.paths import QUERIES, changed_at, query_file, raw_dir, today
 
 PIECE_DAYS = 7
 NOW = (*CURRENT, "change_history")   # the account as it is now: pulled again unless pulled today
@@ -35,22 +37,31 @@ EVERYTHING = (("campaign_daily", 28), ("network_daily", 28), ("conversion_action
 SIGN_IN_FIELDS = ("developer_token", "client_id", "client_secret", "refresh_token")
 UNREACHABLE = ("could not contact dns servers", "hostname lookup error", "temporary failure in name resolution",
                "name or service not known", "nodename nor servname", "failed to connect")
+LOG_LINE = re.compile(r"\]\[(INFO|DEBUG)\]")   # garf's progress lines, not what went wrong
 REFUSED = ("unauthenticated", "permission_denied", "invalid_grant", "user_permission_denied")
 
 
 def fetch(args) -> None:
     if os.environ.get("BOB_ALLOW_FETCH", "1") == "0":
         die("pulling from Google Ads is off here; use the data already pulled")
-    wanted = [(name, args.days or days) for name, days in EVERYTHING] if args.all else [(args.query, args.days)]
-    if not args.all and not args.query:
-        die("name a query with --query (or use --all); queries: " + ", ".join(datasets()))
+    wanted = _wanted(args)
     config = _config()
     for query, days in wanted:
-        if query not in datasets():
-            die(f"no query {query!r}; there are: {', '.join(datasets())}")
         start, end = _range(args, days)
         for piece_start, piece_end in _pieces(query, start, end):
             _pull(query, piece_start, piece_end, config, again=args.again)
+
+
+def _wanted(args) -> list[tuple[str, int | None]]:
+    if getattr(args, "gaql", None):
+        return [(own_query(args.gaql), args.days)]
+    if args.all:
+        return [(name, args.days or days) for name, days in EVERYTHING]
+    if not args.query:
+        die("name a query with --query, write your own with --gaql, or use --all; queries: " + ", ".join(datasets()))
+    if args.query not in datasets():
+        die(f"no query {args.query!r}; there are: {', '.join(datasets())}")
+    return [(args.query, args.days)]
 
 
 def _range(args, days: int | None) -> tuple[dt.date, dt.date]:
@@ -87,14 +98,23 @@ def _pull(query: str, start: dt.date, end: dt.date, config: str, *, again: bool)
         query_file.write_text(_render(query, start, end))
         result = subprocess.run(_garf(query_file, Path(tmp) / "out", config), text=True, capture_output=True)
         if result.returncode != 0:
-            _failed(query, f"{result.stdout}\n{result.stderr}")
+            _failed(query, f"{result.stdout}\n{result.stderr}", result.returncode)
         produced = sorted((Path(tmp) / "out").glob("*.csv"))
         if not produced:
             die(f"Google Ads returned nothing for {query} {start}..{end}")
         shutil.move(str(produced[0]), target)
+    print(f"{query} {start}..{end}: {_rows(query, target, f'{start}..{end}')} rows")
+
+
+def _rows(query: str, target: Path, window: str) -> int:
+    """How many rows the pull kept. The agent's own query keeps none past its limit (gaql.ROW_LIMIT)."""
     with target.open(newline="") as file:
         rows = max(sum(1 for _ in csv.reader(file)) - 1, 0)
-    print(f"{query} {start}..{end}: {rows} rows")
+    if rows > ROW_LIMIT and not (QUERIES / f"{query}.sql").exists():
+        target.unlink()
+        die(f"{query} {window} has more than {ROW_LIMIT:,} rows, so nothing was kept: ask for less (fewer columns, a "
+            "WHERE filter, fewer days)")
+    return rows
 
 
 def _render(query: str, start: dt.date, end: dt.date) -> str:
@@ -102,7 +122,8 @@ def _render(query: str, start: dt.date, end: dt.date) -> str:
               "period_end": end.isoformat(), "yesterday": (today() - dt.timedelta(days=1)).isoformat(),
               "sdlw": (today() - dt.timedelta(days=8)).isoformat(),
               "min_impressions": int(account.settings().get("creative_min_impressions") or 50000)}
-    return (QUERIES / f"{query}.sql").read_text().format(**values)
+    text = query_file(query).read_text()
+    return (text if (QUERIES / f"{query}.sql").exists() else limited(text)).format(**values)
 
 
 def _garf(query_file: Path, out: Path, config: str) -> list[str]:
@@ -131,15 +152,18 @@ def _config() -> str:
     return path
 
 
-def _failed(query: str, output: str) -> None:
+def _failed(query: str, output: str, code: int = 1) -> None:
     text = output.lower()
     if any(pattern in text for pattern in UNREACHABLE):
         die("Bob can't reach Google Ads from here (googleads.googleapis.com); try again later")
     if any(pattern in text for pattern in REFUSED):
         die("Google refused your sign-in for this account: sign in to google-ads-dist again under PLUGINS in Bob's "
             "panel, and check you can open this account in Google Ads", error_code="SIGN_IN_REQUIRED")
-    tail = "\n".join(line for line in output.strip().splitlines()[-6:])
-    die(f"Google Ads could not run {query}:\n{tail}")
+    if code < 0:
+        die(f"Google Ads query {query} was stopped before it finished (signal {-code}), most often because it ran out "
+            "of memory: ask for less (fewer columns or days, a WHERE filter with --gaql, or a shorter --from/--to)")
+    said = [line for line in output.strip().splitlines() if line.strip() and not LOG_LINE.search(line)]
+    die(f"Google Ads could not run {query}:\n" + ("\n".join(said[-8:]) or "(it gave no reason)"))
 
 
 def _run_id(folder: Path) -> str:

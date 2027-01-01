@@ -1,5 +1,17 @@
 # Changelog
 
+## 5
+
+- `fetch --gaql <name>.sql`: pull with your own Google Ads query, so Google filters the data and only what the
+  question needs comes back (LOW text with enough impressions, not every asset every day). It runs only if it is one
+  SELECT from a resource the plugin's queries read, names every column, and takes its dates from `--from`/`--to`. At
+  most 100,000 rows; past that nothing is kept. Its name becomes a dataset `load()` reads, with the checks.
+- `script --file copy_candidates.py` runs one of the plugin's examples as it is, by name or by its path in the plugin.
+- A failed pull says why: a query stopped before it finished (most often out of memory) says so, and Google's own
+  error is shown without its progress lines.
+- The skill: have the script that found the ads output the edits table, and pass its saved CSV to `ads-propose`, so
+  ids and old text are never retyped.
+
 ## 4
 
 - An ad edit sends Google only the parts it changes: a description edit leaves the ad's headlines, images and videos

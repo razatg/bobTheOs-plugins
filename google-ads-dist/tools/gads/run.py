@@ -24,10 +24,14 @@ NO_ROWS = ("No rows. The script's own filter may have matched nothing: check it 
            "pick rows by name use named()")
 
 
+PLUGIN = Path(__file__).resolve().parents[2]
+
+
 def main(file: str) -> int:
-    path = Path(file).expanduser()
-    if not path.is_file() or path.suffix != ".py":
-        print(f"error: {file} is not a Python script in this conversation", file=sys.stderr)
+    path = script_path(file)
+    if path is None:
+        print(f"error: {file} is not a Python script in this conversation, nor one of the plugin's examples "
+              "(skills/*/examples/)", file=sys.stderr)
         return 2
     LOADED.clear()
     SHOWN.clear()
@@ -47,6 +51,16 @@ def main(file: str) -> int:
         return 1
     print(_report(shown, printed.getvalue()))
     return 0
+
+
+def script_path(file: str) -> Path | None:
+    """A script written in this conversation, or one of the plugin's own examples, run as it is: by its path in the
+    plugin or just its name (copy_candidates.py)."""
+    given = Path(file).expanduser()
+    inside = [path for path in (PLUGIN / file, *sorted(PLUGIN.glob(f"skills/*/examples/{given.name}")))
+              if path.resolve().is_relative_to(PLUGIN)]
+    path = next((path for path in (given, *inside) if path.is_file()), None)
+    return path if path and path.suffix == ".py" else None
 
 
 def _run(path: Path, printed: io.StringIO) -> str:

@@ -12,6 +12,7 @@ def parser() -> argparse.ArgumentParser:
     sub = root.add_subparsers(dest="command", required=True)
     fetch = sub.add_parser("fetch", help="pull Google Ads data into the account's data folder")
     fetch.add_argument("--query")
+    fetch.add_argument("--gaql")
     fetch.add_argument("--from", dest="from_date")
     fetch.add_argument("--to")
     fetch.add_argument("--days", type=int)

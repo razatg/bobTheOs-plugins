@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import guard
-from .paths import QUERIES, changed_at, raw_dir, today
+from .paths import QUERIES, QUERY_FILE, changed_at, raw_dir, today
 from .periods import Period, as_period
 
 FILE = re.compile(r"^(?P<account>\d+)_(?P<start>\d{4}-\d{2}-\d{2})_(?P<end>\d{4}-\d{2}-\d{2})_(?P<run>[0-9T-]+)\.csv$")
@@ -46,7 +46,10 @@ class Pull:
 
 
 def datasets() -> list[str]:
-    return sorted(path.stem for path in QUERIES.glob("*.sql"))
+    """The plugin's queries, and the ones the agent wrote for this account (fetch --gaql)."""
+    with guard.allowed():
+        own = [path.parent.name for path in raw_dir().glob(f"*/{QUERY_FILE}")]
+    return sorted({*(path.stem for path in QUERIES.glob("*.sql")), *own})
 
 
 def pulls(query: str) -> list[Pull]:

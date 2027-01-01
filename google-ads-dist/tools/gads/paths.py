@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 QUERIES = Path(__file__).resolve().parent / "queries"
+QUERY_FILE = "query.sql"   # in raw/<name>/: the account's own query for that dataset (fetch --gaql)
 
 
 def data_dir() -> Path:
@@ -16,6 +17,12 @@ def data_dir() -> Path:
 def raw_dir() -> Path:
     """Every pull, as Google Ads returned it: raw/<query>/<account>_<start>_<end>_<pulled at>.csv"""
     return data_dir() / "raw"
+
+
+def query_file(name: str) -> Path:
+    """The query behind a dataset: one of the plugin's, or one the agent wrote for this account."""
+    own = QUERIES / f"{name}.sql"
+    return own if own.exists() else raw_dir() / name / QUERY_FILE
 
 
 def results_dir() -> Path:

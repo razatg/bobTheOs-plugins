@@ -6,10 +6,11 @@ description: Use for any Google Ads app-campaign question - how the account, a n
 # Google Ads: pull, write a script, answer
 
 1. **What is pulled.** A two-line script: `from gads import inventory, output` then `output(inventory(), "Pulled")`.
-2. **Pull what's missing** with `fetch`. Most questions: `fetch --all`. Otherwise `fetch --query <dataset> --from
-   <day> --to <day>`. A missing day makes `load` stop and say what to fetch, so you can also just try.
+2. **Pull what the question needs** with `fetch`. Ask Google for only that: write your own query (below) and run
+   `fetch --gaql <name>.sql --from <day> --to <day>`. The plugin's datasets are ready-made queries: `fetch --all` for
+   most performance questions, or `fetch --query <dataset>`. A missing day makes `load` stop and say what to fetch.
 3. **Write a script** for the question, save it as a `.py` file in this conversation, and run `script --file <it>`.
-   Start from an example below when one is close.
+   An example below runs as it is (`script --file copy_candidates.py`), or start from one when it is close.
 4. **Answer from the tables it shows.** They passed the checks; numbers you print yourself didn't, so put every
    number the answer uses in a table handed to `output`.
 
@@ -78,7 +79,27 @@ after the last change made live (fetch pulls them again then). `change_history` 
 Cost, impressions, clicks, installs and conversions add up; reach, users and frequency don't. Conversions arrive
 late: say when the last days aren't mature.
 
-## Examples (in `examples/` beside this file, each checked by the plugin's tests)
+## Your own query (`fetch --gaql`)
+
+A Google Ads query in a `.sql` file you write here; its name becomes the dataset's (`low_text.sql` → `load("low_text",
+period)`). Filter in the query (a label, a minimum of impressions), so only what the question needs comes back:
+
+```sql
+SELECT ad_group_ad.ad.id AS ad_id, campaign.name AS campaign_name, ad_group.name AS ad_group_name,
+  asset.text_asset.text AS asset_text, ad_group_ad_asset_view.field_type AS field_type,
+  metrics.impressions AS impressions, metrics.clicks AS clicks, metrics.cost_micros / 1000000 AS cost,
+  metrics.biddable_app_install_conversions AS installs
+FROM ad_group_ad_asset_view
+WHERE ad_group_ad_asset_view.performance_label = "LOW" AND metrics.impressions > 10000
+  AND segments.date BETWEEN "{start_date}" AND "{end_date}"
+```
+
+It runs only if it is one SELECT from a resource the plugin's own queries read (`tools/gads/queries/` shows them, and
+the fields that work), names every column with AS the way the library does (cost in currency, installs), and takes
+its dates as above. Selecting `segments.date` gives a row per day: the name then ends in `_daily`. Fetch adds a limit
+of 100,000 rows; past it nothing is kept and you ask for less.
+
+## Examples (in `examples/` beside this file, each checked by the plugin's tests; run as they are or adapt)
 
 - `weekly_brief.py`: last week against the week before - account, networks, top movers, changes made.
 - `compare_weeks.py`, `compare_months.py`: two weeks or two month-spans by campaign.
@@ -117,7 +138,9 @@ description ("festive, mention the offer"). You turn it into the command's input
 `ads-propose --changes <a CSV or JSON> [--images <file>]...` takes any edits to app ads. Each row: `ad_id, field
 (HEADLINE, DESCRIPTION, IMAGE or VIDEO), old, new, source, rationale`. Empty old adds new; empty new takes old out;
 both replace. For an image or video, old is its asset id in the ad. Which ads and what goes in them are yours and the
-person's to decide; `copy_candidates.py` is one way to start.
+person's to decide; `copy_candidates.py` is one way to start. Never retype ids or old text: have the script that
+found the ads output the edits as a table with these columns (ad_id from the pull, old from its text, new written in
+the script; other columns are ignored), and pass the CSV it saved to `--changes`.
 
 - It needs today's pull of what the edits touch: `creative_text_inventory` for headlines and descriptions,
   `creative_image_inventory` for images, `creative_video_inventory` for videos. If any is missing it names them all.
