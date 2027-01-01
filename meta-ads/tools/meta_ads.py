@@ -280,6 +280,8 @@ def _parser() -> argparse.ArgumentParser:
     propose = sub.add_parser("change-propose", help="save changes as a proposal to approve; it changes nothing on Meta")
     propose.add_argument("--changes", required=True, help="a JSON file or JSON: [{tool, args, rationale}, ...]")
     propose.add_argument("--rationale", default="", help="why, for changes that carry no rationale of their own")
+    script = sub.add_parser("script", help="run a script on the saved reports; shows the tables that pass the checks")
+    script.add_argument("--file", required=True, help="the script, a .py file, or one of the plugin's examples")
     report = sub.add_parser("report", help="numbers for a period, prepared and checked the same way every time")
     report.add_argument("--account", default="", help="ad account id; defaults to this resource's own id")
     report.add_argument("--level", default="campaign", help="ad_account, campaign, adset or ad")
@@ -362,6 +364,10 @@ def run(argv: list[str], transport: httpx.BaseTransport | None = None) -> tuple[
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["script"]:               # needs no token and no network
+        from meta.run import main as run_script
+
+        return run_script(_parser().parse_args(sys.argv[1:]).file)
     code, text = run(sys.argv[1:])
     print(text, file=sys.stdout if code == 0 else sys.stderr)
     return code

@@ -14,6 +14,7 @@ command with the `bob_plugin_run` tool, plugin `meta-ads`.
 |---|---|
 | `accounts` | The ad accounts this client's token can see. |
 | `report --level L --period P` | **Numbers.** Spend, impressions, clicks, reach, the app funnel and their costs and rates, for one period or two (`--vs`). Every page fetched, checked against Meta's own total, saved as CSV. |
+| `script --file <it>.py` | **Anything the saved reports can answer that `report` doesn't show** (below). Shows a table only after its checks. |
 | `tools` | Every tool Meta's server has today, each marked `reads` or `changes`. |
 | `tools --tool <name>,<name>` | Those tools' descriptions and arguments in full. |
 | `call --tool <tool> --args '<json>'` | Runs one reading tool: for Meta's own analysis (anomaly, trend, benchmarks, opportunity score), creatives, previews and audiences. |
@@ -59,6 +60,24 @@ any notes. Read the CSV with pandas for anything the summary doesn't show; don't
 - With Advantage+ placements, the platform split is Meta's choice, not a setting: explain it, don't
   recommend moving spend between platforms unless placements are set by hand.
 
+### `script`, for working on saved reports
+
+When the answer needs the saved rows cut or combined another way (a campaign group, two reports side by side, a
+ranking), write a short Python script, save it as a `.py` file here, and run `script --file <it>`:
+
+```python
+from meta import reports, load, totals, add_ratios, output
+
+output(reports(), "Saved")                                   # level, breakdown, by, dates and file of each
+rows = load("meta-report-adset-day-2026-12-07_2026-12-13.csv")   # as `report` printed it
+output(totals(rows, by="campaign_name"), "By campaign")      # sums, then cpm, ctr_percent, cost_per_install ...
+```
+
+Measures that add up (amount_spent, impressions, clicks, mobile_app_install ...) must total a loaded report's own,
+or pass `part=True` for a filtered or top-N table. Ratios are worked out from totals (`totals`, `add_ratios`), never
+averaged. Reach and frequency count people: show them as a report gives them, at the level and period it was pulled.
+`examples/by_campaign.py` runs as it is. A table the script saves is a file: pass it on, never retype it.
+
 ### `call`, for everything else
 
 Meta adds tools and changes their arguments over time, so before the first `call` of a tool in a chat, run `tools --tool
@@ -88,7 +107,8 @@ Say "Meta doesn't have it" only after looking through the whole `tools` list: a 
 ## Changing ads
 
 1. Find the tools with `tools --changes`, then their arguments and units with `tools --tool <name>`: never from memory.
-2. Agree the changes with the person, then `change-propose --changes <a JSON file or JSON>`:
+2. Agree the changes with the person, then `change-propose --changes <a JSON file or JSON>` (or the CSV a script
+   saved with `tool`, `args` as JSON and `rationale` columns, when a script worked out the changes):
 
 ```json
 [{"tool": "ads_create_campaign", "args": {"name": "Pune - Installs"}, "rationale": "why"},

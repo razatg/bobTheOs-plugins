@@ -61,12 +61,14 @@ def account_number(value: object) -> str:
 
 
 def given(value: str, rationale: str = "") -> list[dict]:
-    """The changes: a JSON file or JSON, a list or {"changes": [...]}."""
+    """The changes: a JSON file or JSON, a list or {"changes": [...]}; or a table a script saved (CSV), one change
+    a row: tool, args (JSON) and rationale, its other columns left out."""
     text = value.strip()
     try:
-        found = json.loads(text if text.startswith(("[", "{")) else Path(text).expanduser().read_text())
+        found = _table(Path(text).expanduser()) if text.lower().endswith(".csv") else \
+            json.loads(text if text.startswith(("[", "{")) else Path(text).expanduser().read_text())
     except (OSError, ValueError) as exc:
-        raise ChangeError(f"--changes must be a JSON file or JSON: {exc}") from None
+        raise ChangeError(f"--changes must be a JSON file, JSON or a CSV table: {exc}") from None
     found = found.get("changes") if isinstance(found, dict) else found
     if not isinstance(found, list) or not found:
         raise ChangeError('no changes given; each is {"tool": "ads_update_entity", "args": {...}, "rationale": "..."}')
@@ -78,6 +80,17 @@ def given(value: str, rationale: str = "") -> list[dict]:
             raise ChangeError(f"change {number} has {', '.join(unknown)}; Meta's arguments go inside args")
     return [{"tool": str(item["tool"]), "args": item["args"], "rationale": str(item.get("rationale") or rationale)}
             for item in found]
+
+
+def _table(path: Path) -> list[dict]:
+    import csv
+
+    with path.open(newline="", encoding="utf-8-sig") as file:
+        rows = list(csv.DictReader(file))
+    if rows and not {"tool", "args"} <= set(rows[0]):
+        raise ValueError("the table needs tool and args columns (args as JSON), and may have rationale")
+    return [{"tool": row["tool"], "args": json.loads(row["args"] or "{}"),
+             **({"rationale": row["rationale"]} if row.get("rationale") else {})} for row in rows]
 
 
 # ---- checks, the same when proposing and when making live ------------------------------------------------

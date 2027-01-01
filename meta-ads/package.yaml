@@ -1,5 +1,5 @@
 name: meta-ads
-version: 5                 # this plugin's release; each release has a CHANGELOG.md entry
+version: 6                 # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.3
 owner: bob
 use_when: >-
@@ -20,7 +20,7 @@ secrets:
   META_ACCESS_TOKEN:
     label: Meta system-user access token (Employee role; ads_mcp_management with ads_read, or with ads_management to make changes)
     get_from: Your Meta Business admin (Business Settings → System users; give it the ad accounts, view-only to read or with campaign management to make changes)
-python: pyproject.toml       # httpx, pyyaml, pinned
+python: pyproject.toml       # httpx, pyyaml and pandas, pinned
 network: [mcp.facebook.com]
 ledger:                      # the type of a post whose turn ran the command
   change-propose: proposal
@@ -71,6 +71,16 @@ commands:                    # each: what it runs, what it does, the --options i
       args:
         type: text
         about: any of Meta's own ads_get_ad_entities arguments, as JSON
+  script:
+    run: python run.py script
+    about: Run a Python script written for this question on the reports `report` saved, with the meta library.
+      Shows the tables it hands to meta.output only after they pass the checks (measures add up to a report's total,
+      ratios recomputed, reach and frequency as Meta gave them); otherwise says what failed
+    args:
+      file:
+        type: text
+        about: the script, a .py file written in this conversation, or one of the plugin's examples by name
+        required: true
   tools:
     run: python run.py tools
     needs: network
@@ -106,7 +116,8 @@ commands:                    # each: what it runs, what it does, the --options i
       changes:
         type: text
         about: 'a JSON file or JSON: [{"tool": ..., "args": {...}, "rationale": ...}, ...], with Meta''s own argument
-          names from tools --tool <name>. "$1.id" in an argument is the id change 1 creates'
+          names from tools --tool <name>; or a table a script saved (CSV) with tool, args (JSON) and rationale columns.
+          "$1.id" in an argument is the id change 1 creates'
         required: true
       rationale:
         type: text

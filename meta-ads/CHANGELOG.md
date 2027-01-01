@@ -2,6 +2,16 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 6
+
+- New: `script --file <it>.py` runs a Python script on the reports `report` saved, with the `meta` library
+  (`reports`, `load`, `totals`, `add_ratios`, `output`). A table is shown only after its checks: measures that add up
+  total a loaded report's own (or no more, for a part), ratios are worked out again from totals, and reach and
+  frequency are as Meta gave them. It needs no token and no network. `examples/by_campaign.py` runs as it is.
+- `change-propose --changes` also takes a table a script saved (CSV): one change a row, with tool, args (JSON) and
+  rationale columns; its other columns are left out.
+- pandas is now one of the plugin's pinned libraries.
+
 ## 5
 
 - Uses every tool Meta's server has, with no list of them kept here, so one Meta adds works without an update. A tool
