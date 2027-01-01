@@ -10,7 +10,7 @@ Each version's changes, newest first. The Admin reads this before approving an u
   frequency are as Meta gave them. It needs no token and no network. `examples/by_campaign.py` runs as it is.
 - `change-propose --changes` also takes a table a script saved (CSV): one change a row, with tool, args (JSON) and
   rationale columns; its other columns are left out.
-- pandas is now one of the plugin's pinned libraries.
+- pandas (2.3.3) is now one of the plugin's pinned libraries.
 
 ## 5
 

@@ -10,6 +10,7 @@ Each version's changes, newest first. The Admin reads this before approving an u
   <name>` pulls it again.
 - `script --file budget_pacing.py` runs one of the plugin's examples as it is, by name or by its path in the plugin.
 - The built-in datasets, the key and the saved DV360 queries stay as they are.
+- pandas 2.3.3 (was 2.3.2): it has a ready-made build for Python 3.14, where 2.3.2 had to be compiled and crashed.
 
 ## 4
 

@@ -11,6 +11,7 @@
   error is shown without its progress lines.
 - The skill: have the script that found the ads output the edits table, and pass its saved CSV to `ads-propose`, so
   ids and old text are never retyped.
+- pandas 2.3.3 (was 2.3.2): it has a ready-made build for Python 3.14, where 2.3.2 had to be compiled and crashed.
 
 ## 4
 
