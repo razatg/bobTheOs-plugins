@@ -11,6 +11,7 @@ def parser() -> argparse.ArgumentParser:
     sub = root.add_subparsers(dest="command", required=True)
     fetch = sub.add_parser("fetch", help="pull DV360 data into the advertiser's data folder")
     fetch.add_argument("--query", default="", help="the dataset's name")
+    fetch.add_argument("--report", default="", help="your own report definition, a .json file")
     fetch.add_argument("--from", dest="start", default="", help="first day, YYYY-MM-DD")
     fetch.add_argument("--to", dest="end", default="", help="last day, YYYY-MM-DD; yesterday when left out")
     fetch.add_argument("--days", type=int, default=0, help="the last N days, instead of --from")

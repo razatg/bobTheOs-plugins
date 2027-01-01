@@ -2,6 +2,15 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 5
+
+- `fetch --report <name>.json`: pull a report you define - its type, dimensions and metrics from the plugin's column
+  names - so Google groups and sums the data the way the question needs (spend by insertion order and day, say). A
+  report with spend names the currency. Its name becomes a dataset `load()` reads, with the checks, and `fetch --query
+  <name>` pulls it again.
+- `script --file budget_pacing.py` runs one of the plugin's examples as it is, by name or by its path in the plugin.
+- The built-in datasets, the key and the saved DV360 queries stay as they are.
+
 ## 4
 
 - Fixed: asked about a city's pacing, the agent could answer "no budget" when there was one. Its own search looked for

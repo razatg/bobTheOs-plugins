@@ -352,6 +352,61 @@ class Scripts(Case):
         self.assertIn("| Example LI 2 | 2026-12-08 | 9 | 158 | 21 | 1 |", text)
 
 
+class OwnReports(Case):
+    IO_DAILY = ("Date,Insertion Order ID,Insertion Order,Advertiser Currency,Impressions,Revenue (Adv Currency)\n"
+                "2026/12/07,101,Example IO A,INR,10000,1000.00\n2026/12/08,101,Example IO A,INR,20000,3000.00\n"
+                "2026/12/08,102,Example IO B,INR,5000,9000.00\n,,,,35000,13000.00\n")
+
+    def report(self, name, given):
+        path = self.folder / name
+        path.write_text(json.dumps(given))
+        return str(path)
+
+    def test_an_own_report_is_pulled_kept_and_loaded_with_the_checks(self):
+        google = FakeGoogle(files={"io-daily": self.IO_DAILY})
+        file = self.report("io_daily.json", {"type": "STANDARD", "metrics": ["impressions", "spend"],
+                                             "dimensions": ["date", "insertion_order_id", "insertion_order", "currency"]})
+        code, text = self.run_command(google, "fetch", "--report", file, "--from", "2026-12-07", "--to", "2026-12-13")
+        self.assertEqual(code, 0, text)
+        self.assertIn("io_daily, 2026-12-07..2026-12-13: 3 rows", text)
+        self.assertEqual(google.created[0]["params"]["groupBys"],
+                         ["FILTER_DATE", "FILTER_INSERTION_ORDER", "FILTER_INSERTION_ORDER_NAME",
+                          "FILTER_ADVERTISER_CURRENCY"])
+        code, text = self.script("""
+            week = load("io_daily", periods.between("2026-12-07", "2026-12-13"))
+            output(week.groupby("insertion_order", as_index=False)[["impressions", "spend"]].sum(), "By IO")
+        """)
+        self.assertEqual(code, 0, text)
+        self.assertIn("| Example IO B | 5,000 | 9,000", text.replace(".00", ""))
+        self.assertIn("Checked:", text)
+        code, text = self.fetch(google, "io_daily")          # pulled again by its name
+        self.assertIn("already pulled", text)
+
+    def test_each_rule_is_named_when_a_report_breaks_it(self):
+        base = {"type": "STANDARD", "dimensions": ["insertion_order", "currency"], "metrics": ["spend"]}
+        cases = {
+            "delivery_daily": (base, "one of the plugin's own datasets"),
+            "bad_type": ({**base, "type": "ANYTHING"}, "type is one of"),
+            "odd_column": ({**base, "dimensions": ["insertion_order", "currency", "city"]}, "not city"),
+            "no_metric": ({**base, "metrics": []}, "metrics: a list"),
+            "no_currency": ({**base, "dimensions": ["insertion_order"]}, "currency dimension"),
+            "by_day": ({**base, "dimensions": ["date", "insertion_order", "currency"]}, "ending in _daily"),
+            "filtered": ({**base, "filters": {"x": 1}}, "not filters"),
+        }
+        for name, (given, said) in cases.items():
+            with self.subTest(name):
+                code, text = self.run_command(FakeGoogle(), "fetch", "--report", self.report(f"{name}.json", given))
+                self.assertEqual(code, 2)
+                self.assertIn(said, text)
+
+    def test_an_example_runs_by_its_name(self):
+        google = FakeGoogle()
+        self.run_command(google, "fetch", "--all")
+        code, text = self.run_command(None, "script", "--file", "budget_pacing.py")
+        self.assertEqual(code, 0, text)
+        self.assertIn("error", self.run_command(None, "script", "--file", "../../etc/x.py")[1])
+
+
 class Names(Case):
     """The question that went wrong: "has Mumbai or Kochi a pacing issue?", with cities inside underscored names."""
 

@@ -82,6 +82,32 @@ REPORTS = {
        for level in ("campaign", "insertion_order", "line_item")},
 }
 DATASETS = (*REPORTS, BUDGETS)
+REPORT_FILE = "report.json"   # in pulls/<name>/: a report the agent defined for this advertiser (fetch --report)
 NO_LOSS_DATA = ("Google returned an empty impression loss report. That is not 'no loss'. Google gives YouTube & "
                 "partners line items' loss reasons only on the DV360 screen (the insertion order's Impressions lost "
                 "chart), not in reports")
+
+
+def datasets() -> tuple[str, ...]:
+    """The plugin's datasets, and the reports the agent defined for this advertiser (fetch --report)."""
+    from . import guard
+    from .paths import pulls_dir
+
+    with guard.allowed():
+        own = sorted(path.parent.name for path in pulls_dir().glob(f"*/{REPORT_FILE}"))
+    return (*DATASETS, *(name for name in own if name not in DATASETS))
+
+
+def definition(dataset: str) -> Definition:
+    """A dataset's report: one of the plugin's, or one the agent defined."""
+    return REPORTS[dataset] if dataset in REPORTS else own_definition(dataset)
+
+
+def own_definition(dataset: str) -> Definition:
+    from . import guard
+    from .paths import pulls_dir
+
+    with guard.allowed():
+        given = json.loads((pulls_dir() / dataset / REPORT_FILE).read_text())
+    return Definition(dataset.replace("_", "-"), (given["type"],), tuple(given["dimensions"]), tuple(given["metrics"]),
+                      usual=7, most=92)

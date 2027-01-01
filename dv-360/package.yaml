@@ -1,5 +1,5 @@
 name: dv-360
-version: 4                      # this plugin's release; each release has a CHANGELOG.md entry
+version: 5                      # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.3
 owner: engineering
 use_when: >-
@@ -27,10 +27,14 @@ commands:
     about: Pull DV360 data for the advertiser. What was pulled today is skipped unless --again
     args:
       query:
-        type: choice
-        about: the dataset; or use --all
-        choices: [delivery_daily, youtube_hourly, impression_loss_period, reach_campaign_period,
-                  reach_insertion_order_period, reach_line_item_period, budgets]
+        type: text
+        about: the dataset - delivery_daily, youtube_hourly, impression_loss_period, reach_campaign_period,
+          reach_insertion_order_period, reach_line_item_period, budgets, or one defined before with --report; or use
+          --report or --all
+      report:
+        type: text
+        about: your own report, a .json file written in this conversation; its name becomes the dataset's.
+          {"type", "dimensions", "metrics"} with the plugin's column names; spend needs the currency dimension
       from:
         type: text
         about: first day, YYYY-MM-DD
@@ -54,7 +58,8 @@ commands:
     args:
       file:
         type: text
-        about: the script, a .py file written in this conversation
+        about: the script, a .py file written in this conversation, or one of the plugin's examples by name
+          (budget_pacing.py)
         required: true
   check-setup:
     run: python run.py check-setup

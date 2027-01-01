@@ -5,10 +5,11 @@ description: "Use for any question about Display & Video 360 (DV360, DBM, progra
 
 # Display & Video 360: pull, write a script, answer
 
-1. **Pull what's missing** with `fetch`. Most questions: `fetch --all`. Otherwise `fetch --query <dataset> --from <day>
-   --to <day>`. Missing data makes `load` stop and say what to fetch, so you can also just try.
+1. **Pull what the question needs** with `fetch`. Most questions: `fetch --all`. Otherwise `fetch --query <dataset>
+   --from <day> --to <day>`, or define your own report (below) when no dataset is cut the way the question needs.
+   Missing data makes `load` stop and say what to fetch, so you can also just try.
 2. **Write a script** for the question, save it as a `.py` file in this conversation, and run `script --file <it>`.
-   Start from an example below when one is close.
+   An example below runs as it is (`script --file budget_pacing.py`), or start from one when it is close.
 3. **Answer from the tables it shows.** They passed the checks; numbers you print yourself didn't, so put every number
    the answer uses in a table handed to `output`. Say the dates covered; if the person gave none, use last week.
 
@@ -73,7 +74,21 @@ campaign: match `line_item_id` to `delivery_daily` for that.
    DV360 screen (the insertion order's Impressions lost chart, then Explore). Beside that, give the clues the data holds
    (`examples/youtube_hours.py`, `references/methods.md`), and call them clues.
 
-## Examples (in `examples/` beside this file, each checked by the plugin's tests)
+## Your own report (`fetch --report`)
+
+A `.json` file you write here; its name becomes the dataset's (`io_daily.json` → `load("io_daily", period)`):
+
+```json
+{"type": "STANDARD", "dimensions": ["date", "insertion_order_id", "insertion_order", "currency"],
+ "metrics": ["impressions", "clicks", "spend"]}
+```
+
+Dimensions: date, hour, campaign_id, campaign, insertion_order_id, insertion_order, line_item_id, line_item, currency,
+reason. Metrics: impressions, clicks, spend, conversions, views, reach, frequency, lost. Type: STANDARD, YOUTUBE (views,
+hours), REACH (reach, frequency) or INVENTORY_AVAILABILITY. A report with spend has currency; one with date is named
+`..._daily`. `fetch --query <name>` pulls it again for other dates.
+
+## Examples (in `examples/` beside this file, each checked by the plugin's tests; run as they are or adapt)
 
 - `compare_weeks.py`: last week against the week before, by campaign, with what moved spend.
 - `budget_pacing.py`: this month's budgets against actual, and what is most behind or ahead.

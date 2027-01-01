@@ -3,6 +3,7 @@
     fetch --all                                            what most questions need
     fetch --query youtube_hourly --days 7
     fetch --query reach_campaign_period --from 2026-12-07 --to 2026-12-13
+    fetch --report io_daily.json --days 14                 the agent's own report (report.py)
 
 What was pulled today is not pulled again without --again. An older pull is: DV360 corrects its numbers for up to 31
 days. An empty pull never counts as pulled.
@@ -17,8 +18,9 @@ import io
 from commands import entities
 from commands.client import Dv360Error
 from commands.queries import Queries, Report, write
+from commands.report import own_report
 from dv360.data import pulls, read
-from dv360.datasets import BUDGET_COLUMNS, BUDGETS, DATASETS, NO_LOSS_DATA, REPORTS
+from dv360.datasets import BUDGET_COLUMNS, BUDGETS, NO_LOSS_DATA, datasets, definition
 from dv360.paths import now, pulls_dir, today
 from dv360.periods import DAY, Period, day
 
@@ -28,19 +30,21 @@ EVERYTHING = (("delivery_daily", 62), (BUDGETS, 0))      # 62 days: this month s
 def wanted(args) -> list[tuple[str, Period]]:
     if args.all:
         return [(dataset, _period(dataset, "", args.end, days)) for dataset, days in EVERYTHING]
-    if args.query not in DATASETS:
-        raise ValueError(f"name a dataset with --query, or use --all; there are: {', '.join(DATASETS)}")
-    return [(args.query, _period(args.query, args.start, args.end, args.days))]
+    name = own_report(args.report) if getattr(args, "report", "") else args.query
+    if name not in datasets():
+        raise ValueError(f"name a dataset with --query, define your own with --report, or use --all; there are: "
+                         f"{', '.join(datasets())}")
+    return [(name, _period(name, args.start, args.end, args.days))]
 
 
 def _period(dataset: str, start: str, end: str, days: int) -> Period:
     if dataset == BUDGETS:
         return day(today())
     last = _day(end) if end else today() - DAY
-    first = _day(start) if start else last - DAY * ((days or REPORTS[dataset].usual) - 1)
+    first = _day(start) if start else last - DAY * ((days or definition(dataset).usual) - 1)
     if last > today():
         raise ValueError(f"--to {last} is after today")
-    period, most = Period(first, last), REPORTS[dataset].most
+    period, most = Period(first, last), definition(dataset).most
     if most and len(period.days) > most:
         raise ValueError(f"{dataset} covers at most {most} days; {period} is {len(period.days)}")
     return period
@@ -64,10 +68,10 @@ def pull(queries: Queries, dataset: str, period: Period, again: bool = False) ->
     if dataset == BUDGETS:
         rows, columns = entities.budgets(queries.google, queries.advertiser), BUDGET_COLUMNS
     else:
-        definition = REPORTS[dataset]
-        report = queries.fetch(definition, period)
+        report_of = definition(dataset)
+        report = queries.fetch(report_of, period)
         _check(dataset, period, report)
-        rows, columns = report.rows, definition.columns
+        rows, columns = report.rows, report_of.columns
     _save(dataset, queries.advertiser, period, rows, columns)
     if rows:
         return f"{dataset}, {what}: {len(rows)} rows"

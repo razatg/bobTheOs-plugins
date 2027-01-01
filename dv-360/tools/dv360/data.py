@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import guard
-from .datasets import BUDGETS, DATASETS, NO_LOSS_DATA, NUMBERS, REPORTS
+from .datasets import BUDGETS, NO_LOSS_DATA, NUMBERS, datasets, definition
 from .paths import advertiser, pulls_dir, today
 from .periods import Period, as_period
 
@@ -59,7 +59,7 @@ def load(dataset: str, period):
     _known(dataset)
     if dataset == BUDGETS:
         raise LoadError(f"{BUDGETS} is the advertiser as it is now, not a period: use latest({BUDGETS!r})")
-    frame, used = _daily(dataset, period) if REPORTS[dataset].daily else _whole(dataset, period)
+    frame, used = _daily(dataset, period) if definition(dataset).daily else _whole(dataset, period)
     if dataset == "impression_loss_period" and frame.empty:
         raise LoadError(f"{NO_LOSS_DATA}.")
     _note(dataset, period, used, frame)
@@ -84,7 +84,7 @@ def inventory():
     import pandas as pd
 
     return pd.DataFrame([{"dataset": pull.dataset, "start": pull.start, "end": pull.end, "pulled_at": pull.at}
-                         for dataset in DATASETS for pull in pulls(dataset)],
+                         for dataset in datasets() for pull in pulls(dataset)],
                         columns=["dataset", "start", "end", "pulled_at"])
 
 
@@ -124,8 +124,8 @@ def _whole(dataset: str, period: Period):
 
 
 def _known(dataset: str) -> None:
-    if dataset not in DATASETS:
-        raise LoadError(f"no dataset {dataset!r}; there are: {', '.join(DATASETS)}")
+    if dataset not in datasets():
+        raise LoadError(f"no dataset {dataset!r}; there are: {', '.join(datasets())}")
 
 
 def _note(dataset: str, period, used: list[Pull], frame) -> None:
