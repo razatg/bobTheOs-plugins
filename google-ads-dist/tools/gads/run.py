@@ -55,7 +55,7 @@ def main(file: str) -> int:
 
 def script_path(file: str) -> Path | None:
     """A script written in this conversation, or one of the plugin's own examples, run as it is: by its path in the
-    plugin or just its name (copy_candidates.py)."""
+    plugin or just its name (bid_recommendations.py)."""
     given = Path(file).expanduser()
     inside = [path for path in (PLUGIN / file, *sorted(PLUGIN.glob(f"skills/*/examples/{given.name}")))
               if path.resolve().is_relative_to(PLUGIN)]

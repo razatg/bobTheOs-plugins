@@ -1,4 +1,5 @@
-"""Any two weeks by campaign (ISO weeks; set the numbers). Run: script --file compare_weeks.py"""
+"""Two calendar weeks, Monday to Sunday, by campaign (set the numbers). For the last 7 days against the 7 before, use
+periods.last_days(7) and its .before() (references/methods.md, comparing periods). Run: script --file compare_weeks.py"""
 
 from gads import load, output, periods, totals
 

@@ -1,6 +1,15 @@
 # Reading DV360 numbers
 
-These are ways to look, not rules. Say what the data shows, and call anything beyond it a likely cause.
+The account's methods: follow them by default and say which you used. If you see a better way for the question,
+propose it: what the method would do, what you would do instead, and why, and show both. Say what the data shows, and
+call anything beyond it a likely cause.
+
+## What moved spend
+
+Split a change in spend into volume and price, by campaign or insertion order: the change in impressions at the old
+CPM is volume; the rest is the change of CPM on today's impressions. Lead with the campaigns that moved spend most in
+absolute terms, and say for each whether it bought more or paid more. A campaign in one period only has started or
+stopped: say so.
 
 ## Budgets and pacing
 

@@ -2,6 +2,13 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 6
+
+- The skill: decide what the question needs before pulling; `fetch --all` only when it needs everything. The examples
+  say the data they need (pacing needs the month's delivery and today's budgets, not everything).
+- What moved spend (volume against price) is in `references/methods.md`, not only in an example. The methods say to
+  follow them or propose a better way out loud.
+
 ## 5
 
 - `fetch --report <name>.json`: pull a report you define - its type, dimensions and metrics from the plugin's column

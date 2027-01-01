@@ -1,5 +1,19 @@
 # Changelog
 
+## 6
+
+- The methods are in `references/methods.md`, taken from the google-ads plugin's: which creatives to change (and which
+  data to get for it: one row per asset for the period, not every asset every day), how to write new text (never
+  reuse text already GOOD or BEST in the ad group), why a number moved (get each step's data when you reach it, and
+  what to say), and the two ways to compare weeks.
+- The examples only show how to call the library. `copy_candidates.py`, `poor_creatives.py` and `weekly_brief.py` are
+  gone: they held methods, one of them wrong (it paired LOW text with the ad group's BEST text) and all needing pulls
+  larger than their question.
+- `bid_recommendations.py` runs the whole bid and budget method: it holds instead of raising when post-install
+  conversion fell over 5%, and flags a CPA above the account's `cac_ceiling`.
+- The skill: decide what the question needs before pulling; `fetch --all` only when it needs everything. Follow the
+  methods, or propose a better one out loud.
+
 ## 5
 
 - `fetch --gaql <name>.sql`: pull with your own Google Ads query, so Google filters the data and only what the

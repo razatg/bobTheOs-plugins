@@ -61,7 +61,7 @@ class ExampleTests(Account):
         self.addCleanup(os.chdir, here)
 
     def test_every_example_passes_its_checks(self):
-        os.environ["BOB_SETTINGS"] = '{"primary_goal": "installs", "creative_min_impressions": 1000}'
+        os.environ["BOB_SETTINGS"] = '{"primary_goal": "installs", "creative_min_impressions": 1000, "cac_ceiling": 20}'
         for example in sorted(EXAMPLES.glob("*.py")):
             with self.subTest(example.name):
                 out, err = io.StringIO(), io.StringIO()

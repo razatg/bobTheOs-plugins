@@ -108,8 +108,8 @@ class OwnQueryTests(Account):
         self.assertNotIn("Executing", err)
 
     def test_an_example_runs_by_its_name_or_its_path_in_the_plugin(self):
-        self.assertEqual(script_path("copy_candidates.py").name, "copy_candidates.py")
-        self.assertIsNotNone(script_path("skills/google-ads-dist/examples/copy_candidates.py"))
+        self.assertEqual(script_path("bid_recommendations.py").name, "bid_recommendations.py")
+        self.assertIsNotNone(script_path("skills/google-ads-dist/examples/bid_recommendations.py"))
         self.assertIsNone(script_path("../../../etc/passwd.py"))
         self.assertIsNone(script_path("no_such_example.py"))
 

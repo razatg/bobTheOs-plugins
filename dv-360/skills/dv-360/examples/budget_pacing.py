@@ -1,4 +1,5 @@
-"""This month's budgets against actual, by insertion order. Run: script --file budget_pacing.py (needs fetch --all)."""
+"""This month's budgets against actual, by insertion order. Run: script --file budget_pacing.py (needs delivery_daily for
+the month so far and budgets pulled today)."""
 
 from dv360 import add_ratios, output, pacing, periods
 

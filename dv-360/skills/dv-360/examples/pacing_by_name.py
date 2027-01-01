@@ -1,4 +1,5 @@
-"""Is a city or product behind its budget? Run: script --file pacing_by_name.py (needs fetch --all)."""
+"""Is a city or product behind its budget? Run: script --file pacing_by_name.py (needs delivery_daily
+for the month so far and budgets pulled today)."""
 
 from dv360 import add_ratios, named, output, pacing, periods
 

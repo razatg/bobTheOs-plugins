@@ -1,4 +1,5 @@
-"""Last week against the week before, by campaign. Run: script --file compare_weeks.py (needs delivery_daily)."""
+"""Last week against the week before, by campaign, with what moved spend (references/methods.md, what moved spend).
+Run: script --file compare_weeks.py (needs delivery_daily)."""
 
 from dv360 import add_ratios, load, output, periods, totals
 

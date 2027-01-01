@@ -5,11 +5,13 @@ description: "Use for any question about Display & Video 360 (DV360, DBM, progra
 
 # Display & Video 360: pull, write a script, answer
 
-1. **Pull what the question needs** with `fetch`. Most questions: `fetch --all`. Otherwise `fetch --query <dataset>
-   --from <day> --to <day>`, or define your own report (below) when no dataset is cut the way the question needs.
-   Missing data makes `load` stop and say what to fetch, so you can also just try.
+1. **Pull only what the question needs** with `fetch`. First decide what that is: which entities, which period, and
+   the method for it in `references/methods.md`. Then `fetch --query <dataset> --from <day> --to <day>`, or define
+   your own report (below) when no dataset is cut the way the question needs. `fetch --all` pulls every dataset: only
+   when the question really needs them all. Missing data makes `load` stop and say what to fetch.
 2. **Write a script** for the question, save it as a `.py` file in this conversation, and run `script --file <it>`.
-   An example below runs as it is (`script --file budget_pacing.py`), or start from one when it is close.
+   The examples below show how to call the library and run as they are (`script --file budget_pacing.py`); the
+   methods are in `references/methods.md`.
 3. **Answer from the tables it shows.** They passed the checks; numbers you print yourself didn't, so put every number
    the answer uses in a table handed to `output`. Say the dates covered; if the person gave none, use last week.
 
@@ -88,7 +90,7 @@ reason. Metrics: impressions, clicks, spend, conversions, views, reach, frequenc
 hours), REACH (reach, frequency) or INVENTORY_AVAILABILITY. A report with spend has currency; one with date is named
 `..._daily`. `fetch --query <name>` pulls it again for other dates.
 
-## Examples (in `examples/` beside this file, each checked by the plugin's tests; run as they are or adapt)
+## Examples (in `examples/` beside this file, each checked by the plugin's tests; run as they are or adapt; each follows a method in `references/methods.md`)
 
 - `compare_weeks.py`: last week against the week before, by campaign, with what moved spend.
 - `budget_pacing.py`: this month's budgets against actual, and what is most behind or ahead.
@@ -96,4 +98,5 @@ hours), REACH (reach, frequency) or INVENTORY_AVAILABILITY. A report with spend 
 - `youtube_hours.py`: when in the day YouTube ads run, whether the budget runs out early, and what stopped.
 - `impression_loss.py`: lost impressions by reason, for real-time bidding line items.
 
-How to read pacing, hours and reach: `references/methods.md`.
+How to read what moved spend, pacing, hours and reach: `references/methods.md`. Follow it, or propose a better way
+out loud (it says how).

@@ -6,11 +6,13 @@ description: Use for any Google Ads app-campaign question - how the account, a n
 # Google Ads: pull, write a script, answer
 
 1. **What is pulled.** A two-line script: `from gads import inventory, output` then `output(inventory(), "Pulled")`.
-2. **Pull what the question needs** with `fetch`. Ask Google for only that: write your own query (below) and run
-   `fetch --gaql <name>.sql --from <day> --to <day>`. The plugin's datasets are ready-made queries: `fetch --all` for
-   most performance questions, or `fetch --query <dataset>`. A missing day makes `load` stop and say what to fetch.
+2. **Pull only what the question needs** with `fetch`. First decide what that is: which entities, which period,
+   which filters, and the method for it in `references/` (it says what it needs). Then a ready-made dataset
+   (`fetch --query <dataset>`) or your own query, so Google filters it (below: `fetch --gaql <name>.sql --from <day>
+   --to <day>`). `fetch --all` pulls every performance dataset: only when the question really needs them all. A
+   missing day makes `load` stop and say what to fetch.
 3. **Write a script** for the question, save it as a `.py` file in this conversation, and run `script --file <it>`.
-   An example below runs as it is (`script --file copy_candidates.py`), or start from one when it is close.
+   The examples below show how to call the library; the methods are in `references/`.
 4. **Answer from the tables it shows.** They passed the checks; numbers you print yourself didn't, so put every
    number the answer uses in a table handed to `output`.
 
@@ -99,16 +101,17 @@ the fields that work), names every column with AS the way the library does (cost
 its dates as above. Selecting `segments.date` gives a row per day: the name then ends in `_daily`. Fetch adds a limit
 of 100,000 rows; past it nothing is kept and you ask for less.
 
-## Examples (in `examples/` beside this file, each checked by the plugin's tests; run as they are or adapt)
+## Methods and examples
 
-- `weekly_brief.py`: last week against the week before - account, networks, top movers, changes made.
-- `compare_weeks.py`, `compare_months.py`: two weeks or two month-spans by campaign.
-- `bid_recommendations.py`: the bid and budget method on three weeks and today's bids.
-- `poor_creatives.py`: LOW assets doing worse than their campaign.
-- `copy_candidates.py`: one way to find text to change - LOW text, with its ad group's BEST and GOOD text.
+The account's methods are in `references/`: follow them, or propose a better one out loud (they say how).
 
-How to read the numbers (what is a real change, the order to look for why, creatives): `references/methods.md`. The
-bid and budget method: `references/bid-budget-algorithm.md`.
+- `references/methods.md`: what is a real change, comparing periods, why a number moved, which creatives to change
+  and how to write new text.
+- `references/bid-budget-algorithm.md`: the bid and budget method.
+
+Examples (in `examples/` beside this file, each checked by the plugin's tests) show how to call the library:
+`compare_weeks.py`, `compare_months.py` (two periods by campaign), and `bid_recommendations.py`, the whole bid and
+budget method as code, which runs as it is (`script --file bid_recommendations.py`).
 
 ## Changing bids and budgets
 
@@ -138,7 +141,7 @@ description ("festive, mention the offer"). You turn it into the command's input
 `ads-propose --changes <a CSV or JSON> [--images <file>]...` takes any edits to app ads. Each row: `ad_id, field
 (HEADLINE, DESCRIPTION, IMAGE or VIDEO), old, new, source, rationale`. Empty old adds new; empty new takes old out;
 both replace. For an image or video, old is its asset id in the ad. Which ads and what goes in them are yours and the
-person's to decide; `copy_candidates.py` is one way to start. Never retype ids or old text: have the script that
+person's to decide (`references/methods.md` has the method for text). Never retype ids or old text: have the script that
 found the ads output the edits as a table with these columns (ad_id from the pull, old from its text, new written in
 the script; other columns are ignored), and pass the CSV it saved to `--changes`.
 

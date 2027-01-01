@@ -1,8 +1,9 @@
 # How to read Google Ads numbers
 
-One way to look at the numbers: what to compare, in which order, and what is worth saying. The thresholds here are
-starting points, not rules: use the account's own history and the person's view when they say otherwise, and say
-which you used. The code is yours to write.
+The account's methods: what to compare, in which order, what to get for it, and what is worth saying. Follow them by
+default, with the account's settings for their thresholds, and say which you used. If you see a better way for the
+question, propose it: what the method would do, what you would do instead, and why; show both for an analysis, and
+ask before using yours for a change. The code is yours to write.
 
 ## What counts as a real change
 
@@ -22,8 +23,10 @@ One way to decide what is worth attention (not by itself a reason to change anyt
 
 ## Comparing periods
 
-- Weeks: full ISO weeks, Monday to Sunday (`periods.last_week()`, `periods.week_before_last()`). A full week is a whole
-  signal; a partial one is not.
+- Weeks, two ways; say which you used. Calendar weeks, Monday to Sunday (`periods.last_week()`,
+  `periods.week_before_last()`), when the person says "last week". Rolling weeks, the last 7 days against the 7 before
+  (`periods.last_days(7)` and its `.before()`), for week-on-week trends and the bid method. A partial week is not a
+  whole signal.
 - Months: month to date against the same days of last month (`periods.month_to_date()`,
   `periods.same_days_last_month()`), or whole months. Don't read much into fewer than 7 days.
 - Yesterday against the same day last week, not the day before (weekday patterns).
@@ -31,9 +34,13 @@ One way to decide what is worth attention (not by itself a reason to change anyt
 
 ## Why a number moved (top down; show each step before going deeper)
 
+Get each step's data only when you reach it. The period datasets (`account_network_period`,
+`campaign_network_period`) give one row per network or campaign for exactly the dates asked: far smaller than the
+daily ones, and enough for steps 1 to 3.
+
 1. The account: what moved, by how much, in which direction.
-2. Networks (`network_daily`): which network carries most of the absolute change.
-3. Campaigns (`campaign_daily`): the largest absolute contributors. Separate volume movers (impressions and clicks
+2. Networks: which network carries most of the absolute change.
+3. Campaigns: the largest absolute contributors. Separate volume movers (impressions and clicks
    moved, efficiency steady: budget, targeting, auction) from efficiency movers (CTI or conversion rate moved,
    impressions steady: bids, creatives, conversion setup).
 4. Ad groups (`adgroup_primary_conversion_period`), only when one campaign carries over 30% of the change or the
@@ -42,17 +49,43 @@ One way to decide what is worth attention (not by itself a reason to change anyt
 5. Change history (`change_history`): bid, budget, status, conversion-action or asset changes on those campaigns in or
    just before the period. Say a change coincides with a shift, never that it caused it.
 
-## Creatives
+Then say, in this order: the account's movement in a sentence; the networks (now, before, change, change %); the
+campaigns that drove it and whether by volume or efficiency; the ad groups if you went there; the changes that
+coincide; the most likely cause in a sentence; and what to look at before changing bids or budgets.
+
+## Creatives: which to change
 
 - Google labels each asset BEST, GOOD, LOW, LEARNING or blank (`performance_label`). It is Google's view of the
   asset against others in the same ad, not a verdict on its own.
-- One way to look at it: LOW assets with enough impressions (the account's `creative_min_impressions`), compared with
-  their own campaign's totals - CTR below 90% of the campaign's, CTI below 90%, CPC above 110%. Two or more of those
-  suggest changing it; one, waiting a week. Other good reasons to change an ad: a new offer, a launch, a gap (an ad
-  with room for more text or images), or the person's own idea.
-- Look for a pattern: asset type, field type, ad group, language, message.
-- Text, images and videos can be changed here (`ads-propose`), and new ad groups added (`campaign-propose`). Media
-  bundles (HTML5) can't: say "review" and what you would change.
+- Data: the last 15 days (the account's `creative_lookback_days`) unless the person says otherwise, for text
+  `creative_headline_period` and `creative_description_period` (one row per asset for the period), or your own
+  `--gaql` query filtered to what the method looks at. Don't pull every asset for every day: on a large account it
+  runs out of memory, and the method needs none of it.
+- The method: LOW assets with at least the account's `creative_min_impressions`, against their own campaign's totals
+  from all its assets: CTR below 90% of the campaign's, CTI below 90%, CPC above 110%.
+  - **Act** (two or more worse): pause it if there is nothing better to put in, or replace it.
+  - **Watch** (one worse): look again in a week.
+  - LOW videos and media bundles (HTML5): "review", and say what you would change; they aren't made here.
+- Say it as: how many to act on out of how many LOW; the pattern (asset type, field, ad group, language, message);
+  then the table.
+- Other good reasons to change an ad: a new offer, a launch, a gap (room for more text or images), the person's idea.
+
+## Creatives: writing new text
+
+One new line per asset, written from that asset's own evidence (its text, its numbers, its ad group):
+
+- Headlines up to 30 characters, descriptions up to 90 (`ads-propose` refuses longer ones).
+- Lead with a specific app benefit, not a generic phrase.
+- Each line works on its own and beside the ad's other text and images.
+- Keep a proper noun in the current text (a place, a landmark, a neighbourhood): change the words around it, never
+  swap it for a generic term. Keep the account's protected names and true offers.
+- Don't reuse text that is GOOD or BEST elsewhere in the same ad group: it is already running there, and in the same
+  ad Google refuses it. It can show what works; the new line is yours.
+- Natural punctuation, few exclamation marks: guidance, not a rule.
+
+Then have the script that chose the assets write the edits table (ad_id, field, old, new, source, rationale) and pass
+its saved CSV to `ads-propose`, so no id or old text is retyped. Text, images and videos can be changed here
+(`ads-propose`), and new ad groups added (`campaign-propose`).
 
 ## Bids and budgets
 

@@ -1,5 +1,5 @@
 name: google-ads-dist
-version: 5                 # this plugin's release; each release has a CHANGELOG.md entry
+version: 6                 # this plugin's release; each release has a CHANGELOG.md entry
 contract: ver_1.3
 owner: engineering
 use_when: >-
@@ -124,7 +124,7 @@ commands:                    # each: what it runs, what it does, the --options i
       file:
         type: text
         about: the script, a .py file written in this conversation, or one of the plugin's examples by name
-          (copy_candidates.py)
+          (bid_recommendations.py)
         required: true
   bid-budget-propose:
     run: python run.py bid-budget-propose
