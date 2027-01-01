@@ -2,11 +2,12 @@
 
     fetch --query campaign_daily --from 2026-12-01 --to 2026-12-14
     fetch --query campaign_network_period --from 2026-12-07 --to 2026-12-13   (a whole-period query: those dates)
-    fetch --all                                                               (what most questions need)
+    fetch --all                                                               (every dataset: only when needed)
     fetch --gaql low_text.sql --from 2026-12-17 --to 2026-12-30               (the agent's own query: gaql.py)
 
 A daily query is pulled in pieces of at most 7 days, so one pull never makes a burst of rows. A window already
-pulled is pulled again only with --again (newer data wins when read). The datasets of the account as it is now
+pulled is current and not pulled again; --again is for when the person says the numbers changed (newer data wins
+when read). The datasets of the account as it is now
 (gads.data.CURRENT) and change_history are pulled again unless pulled today after the last change Bob made live.
 """
 
@@ -87,8 +88,10 @@ def _pull(query: str, start: dt.date, end: dt.date, config: str, *, again: bool)
     same = [pull for pull in pulls(query) if pull.start == start and pull.end == end]
     changed = changed_at()
     fresh = [pull for pull in same if pull.pulled_at.date() >= today() and not (changed and pull.pulled_at < changed)]
-    if (fresh if query in NOW else same) and not again:
-        print(f"{query} {start}..{end}: already pulled ({same[0].pulled_at:%Y-%m-%d %H:%M}); --again pulls it anew")
+    current = fresh if query in NOW else same
+    if current and not again:
+        since = "; nothing made live since" if query in NOW else ""
+        print(f"{query} {start}..{end}: current (pulled {current[0].pulled_at:%Y-%m-%d %H:%M}{since})")
         return
     folder = raw_dir() / query
     folder.mkdir(parents=True, exist_ok=True)

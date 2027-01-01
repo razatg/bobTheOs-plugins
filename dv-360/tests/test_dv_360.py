@@ -218,7 +218,7 @@ class Fetching(Case):
     def test_pulled_once_a_day_unless_again(self):
         google = FakeGoogle()
         self.assertIn("4 rows", self.fetch(google, "delivery_daily")[1])
-        self.assertIn("already pulled", self.fetch(google, "delivery_daily")[1])
+        self.assertIn("current (pulled today at", self.fetch(google, "delivery_daily")[1])
         self.assertEqual(len(google.runs), 1)
         self.fetch(google, "delivery_daily", WEEK, "--again")
         with mock.patch.dict(os.environ, {"BOB_TODAY": "2026-12-16"}):
@@ -380,7 +380,7 @@ class OwnReports(Case):
         self.assertIn("| Example IO B | 5,000 | 9,000", text.replace(".00", ""))
         self.assertIn("Checked:", text)
         code, text = self.fetch(google, "io_daily")          # pulled again by its name
-        self.assertIn("already pulled", text)
+        self.assertIn("current (pulled today at", text)
 
     def test_each_rule_is_named_when_a_report_breaks_it(self):
         base = {"type": "STANDARD", "dimensions": ["insertion_order", "currency"], "metrics": ["spend"]}

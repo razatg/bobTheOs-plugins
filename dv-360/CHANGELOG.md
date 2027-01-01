@@ -2,6 +2,11 @@
 
 Each version's changes, newest first. The Admin reads this before approving an update.
 
+## 7
+
+- `fetch` says data pulled today is current (`current (pulled today at 12:27)`), not "--again pulls it anew": agents
+  read the hint as an invitation to pull again. `--again` is for when the person says the numbers changed.
+
 ## 6
 
 - The skill: decide what the question needs before pulling; `fetch --all` only when it needs everything. The examples

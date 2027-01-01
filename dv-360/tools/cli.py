@@ -16,7 +16,7 @@ def parser() -> argparse.ArgumentParser:
     fetch.add_argument("--to", dest="end", default="", help="last day, YYYY-MM-DD; yesterday when left out")
     fetch.add_argument("--days", type=int, default=0, help="the last N days, instead of --from")
     fetch.add_argument("--all", action="store_true", help="what most questions need")
-    fetch.add_argument("--again", action="store_true", help="pull it again even if it was pulled today")
+    fetch.add_argument("--again", action="store_true", help="pull it again though it was pulled today: only when the person says the numbers changed")
     script = sub.add_parser("script", help="run a script on the pulled data and show its checked tables")
     script.add_argument("--file", required=True, help="the script, a .py file")
     sub.add_parser("check-setup", help="try the key, the access and each report")

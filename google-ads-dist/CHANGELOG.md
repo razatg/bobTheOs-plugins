@@ -1,5 +1,12 @@
 # Changelog
 
+## 7
+
+- `fetch` says data already pulled is current (`current (pulled 2027-01-01 12:27; nothing made live since)`), not
+  "--again pulls it anew": agents read the hint as an invitation and pulled everything again for a follow-up that
+  only reshaped a result. `fetch` already pulls again what a change made live has made stale. `--again` is for when
+  the person says the numbers changed.
+
 ## 6
 
 - The methods are in `references/methods.md`, taken from the google-ads plugin's: which creatives to change (and which

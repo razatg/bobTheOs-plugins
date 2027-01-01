@@ -1,11 +1,11 @@
 """`fetch`: pull DV360 data into the advertiser's data folder (pulls/<dataset>/).
 
-    fetch --all                                            what most questions need
+    fetch --all                                            every dataset: only when the question needs them all
     fetch --query youtube_hourly --days 7
     fetch --query reach_campaign_period --from 2026-12-07 --to 2026-12-13
     fetch --report io_daily.json --days 14                 the agent's own report (report.py)
 
-What was pulled today is not pulled again without --again. An older pull is: DV360 corrects its numbers for up to 31
+What was pulled today is current and not pulled again; --again is for when the person says the numbers changed. An older pull is: DV360 corrects its numbers for up to 31
 days. An empty pull never counts as pulled.
 """
 
@@ -64,7 +64,7 @@ def pull(queries: Queries, dataset: str, period: Period, again: bool = False) ->
         for found in pulls(dataset):
             if (found.start, found.end, found.at.date()) == (period.start, period.end, today()) \
                     and len(read(found.path)):
-                return f"{dataset}, {what}: already pulled at {found.at:%H:%M}; --again pulls it anew"
+                return f"{dataset}, {what}: current (pulled today at {found.at:%H:%M})"
     if dataset == BUDGETS:
         rows, columns = entities.budgets(queries.google, queries.advertiser), BUDGET_COLUMNS
     else:

@@ -39,7 +39,8 @@ class FetchTests(Account):
         with contextlib.redirect_stdout(out), mock.patch.object(fetch.subprocess, "run") as run:
             fetch._pull("campaign_daily", *fetch._range(args(days=7), None), "config.yaml", again=False)
         run.assert_not_called()
-        self.assertIn("already pulled", out.getvalue())
+        self.assertIn("current (pulled", out.getvalue())
+        self.assertNotIn("--again", out.getvalue())
 
     def test_the_config_uses_the_sign_in_and_the_manager_account(self):
         sign_in = self.data.parent / "sign-in.json"
